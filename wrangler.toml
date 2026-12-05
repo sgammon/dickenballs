@@ -1,0 +1,20 @@
+name = "dicken-balls"
+routes = [{ pattern = "dickenballs.xyz", custom_domain = true }]
+main = "worker.mjs"
+compatibility_date = "2025-04-01"
+
+[assets]
+directory = ".dev/sites/main"
+binding = "ASSETS"
+
+[[r2_buckets]]
+binding = "CHARTS"
+bucket_name = "dicken-balls-charts"
+
+[build]
+command = "elide run site"
+
+[[rules]]
+type = "Data"
+globs = ["**/*.ttf"]
+fallthrough = true
