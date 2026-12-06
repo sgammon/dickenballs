@@ -220,9 +220,12 @@ export async function storeVideo(bucket, id, chart) {
 }
 
 // The GIF is made the first time someone asks for it, then kept.
-export async function gif(bucket, id, chart) {
+// Making one costs CPU, so `allow` is asked first and may answer with a refusal.
+export async function gif(bucket, id, chart, allow) {
   const kept = await bucket.get(id + ".gif");
   if (kept?.customMetadata?.layout === String(layout)) return kept.body;
+  const refused = await allow();
+  if (refused) return refused;
   const data = await renderGif(chart);
   await bucket.put(id + ".gif", data, {
     customMetadata: { layout: String(layout) },
@@ -282,18 +285,29 @@ export function describe(origin, id, chart) {
   };
 }
 
+// Read a JSON body, giving up as soon as it passes the size limit.
+// A streamed upload has no declared length, so the bytes are counted as they arrive.
 export async function read(request, limit = 16384) {
   if (Number(request.headers.get("content-length") ?? 0) > limit)
     return { status: 413 };
-  let body;
+  const reader = request.body?.getReader();
+  if (!reader) return { status: 400 };
+  const bytes = new Uint8Array(limit);
+  let length = 0;
   try {
-    body = await request.text();
-  } catch {
-    return { status: 400 };
-  }
-  if (body.length > limit) return { status: 413 };
-  try {
-    return { value: JSON.parse(body) };
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (length + value.byteLength > limit) {
+        await reader.cancel();
+        return { status: 413 };
+      }
+      bytes.set(value, length);
+      length += value.byteLength;
+    }
+    return {
+      value: JSON.parse(new TextDecoder().decode(bytes.subarray(0, length))),
+    };
   } catch {
     return { status: 400 };
   }

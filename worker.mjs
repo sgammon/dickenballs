@@ -237,7 +237,11 @@ export default {
       });
     if (asset === "chart.gif") {
       if (!ext) return error(404, "This chart has no animation");
-      return new Response(await gif(env.CHARTS, id, chart), {
+      const made = await gif(env.CHARTS, id, chart, () =>
+        limited(request, env, origin, limits.create),
+      );
+      if (made instanceof Response) return made;
+      return new Response(made, {
         headers: {
           "content-type": "image/gif",
           "cache-control": "public, max-age=3600",
