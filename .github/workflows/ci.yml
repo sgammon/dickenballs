@@ -20,6 +20,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # Whether the deploy token is set, never the token itself.
+      DEPLOYS: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.CLOUDFLARE_API_TOKEN != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: elide-dev/setup-elide@10fbf30cebffd3538c428369950dc2094137f02b # v4.2.0
@@ -37,14 +40,18 @@ jobs:
       - name: Build
         run: npx --yes wrangler@4.171.0 deploy --dry-run --outdir "$RUNNER_TEMP/worker"
 
+      - name: Say why there is no deploy
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && env.DEPLOYS != 'true'
+        run: echo "::warning::Not deployed. Add the repository secret CLOUDFLARE_API_TOKEN to deploy main."
+
       - name: Deploy
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: env.DEPLOYS == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: npx --yes wrangler@4.171.0 deploy --message "${GITHUB_SHA::7}"
 
       - name: Check the live site
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: env.DEPLOYS == 'true'
         run: |
           for path in / /t/numbers-every-engineer-should-know /llms.txt; do
             code=$(curl -s -o /dev/null -w '%{http_code}' "https://dickenballs.xyz$path")
