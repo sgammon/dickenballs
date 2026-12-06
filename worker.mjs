@@ -1,16 +1,74 @@
-import { chartSvg, valid, height, plotHeight, escape } from "./src/chart.mjs";
-
-import { render, videoFps, videoHeight } from "./renderer/video.mjs";
+import {
+  chartSvg,
+  sliderOverlay,
+  escape,
+  themes,
+  amount,
+  unitLabel,
+  valid,
+} from "./src/chart.mjs";
+import { brandMark } from "./ui/lib/brand.mjs";
+import { buttonVariants } from "./ui/lib/variants.mjs";
+import {
+  formats,
+  formatClass,
+  groupClass,
+  labelClass,
+} from "./ui/lib/downloads.mjs";
+import { videoHeight } from "./renderer/video.mjs";
+import {
+  createChart,
+  describe,
+  gif,
+  limited,
+  limits,
+  needsVideoUpdate,
+  preflight,
+  problem,
+  readChart,
+  store,
+  storeVideo,
+} from "./server/api.mjs";
+import {
+  apiCatalog,
+  home,
+  jsonLd,
+  llms,
+  openapi,
+  robots,
+  serverCard,
+  site,
+  sitemap,
+} from "./server/content.mjs";
+import { mcp } from "./server/mcp.mjs";
+import {
+  document,
+  footer,
+  html,
+  markdown,
+  notFound,
+  shell,
+  tall,
+  wantsMarkdown,
+} from "./server/pages.mjs";
 
 const error = (status, message) => new Response(message, { status });
-const html = (body) =>
+const file = (body, type, extra) =>
   new Response(body, {
     headers: {
-      "content-type": "text/html; charset=utf-8",
+      "content-type": type,
+      "cache-control": "public, max-age=3600",
+      "access-control-allow-origin": "*",
       "x-content-type-options": "nosniff",
+      ...extra,
     },
   });
-async function publish(request, bucket) {
+const data = (value, type) => file(JSON.stringify(value, null, 2) + "\n", type);
+
+// The editor's own publish call. It answers with a path, as older editor tabs expect.
+async function publish(request, env, origin) {
+  const refused = await limited(request, env, origin, limits.create);
+  if (refused) return refused;
   // Older editor tabs submit a multipart form with a PNG and optional video.
   const multipart = request.headers
     .get("content-type")
@@ -27,70 +85,82 @@ async function publish(request, bucket) {
     return error(400, "Invalid chart JSON");
   }
   if (!valid(c)) return error(400, "Invalid chart");
-  const chart = {
-    title: c.title,
-    ...(c.note?.trim() && { note: c.note.trim() }),
-    ...(c.link && { link: new URL(c.link).href }),
-    scale: c.scale,
-    sweep: c.sweep ?? false,
-    ...(c.unit === "Custom" && {
-      customUnit: c.customUnit,
-      direction: c.direction,
-    }),
-    ...(c.theme && { theme: c.theme }),
-    ...(c.unit && { unit: c.unit }),
-    rows: c.rows.map(({ name, shape, value, ms }) =>
-      value === undefined ? { name, shape, ms } : { name, shape, value },
+  const { id } = await store(env.CHARTS, c);
+  return Response.json({ url: "/c/" + id, hasVideo: true });
+}
+
+// The files that tell an agent what this site is and how to call it.
+const discovery = {
+  "/llms.txt": (origin) => file(llms(origin), "text/plain; charset=utf-8"),
+  "/robots.txt": (origin) => file(robots(origin), "text/plain; charset=utf-8"),
+  "/sitemap.xml": (origin) =>
+    file(sitemap(origin), "application/xml; charset=utf-8"),
+  "/openapi.json": (origin) =>
+    data(openapi(origin), "application/vnd.oai.openapi+json;version=3.1; charset=utf-8"),
+  "/.well-known/api-catalog": (origin) =>
+    file(
+      JSON.stringify(apiCatalog(origin), null, 2) + "\n",
+      'application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"; charset=utf-8',
+      {
+        link: `<${origin}/.well-known/api-catalog>; rel="api-catalog", <${origin}/openapi.json>; rel="service-desc"; type="application/vnd.oai.openapi+json"`,
+      },
     ),
-  };
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(JSON.stringify(chart)),
-  );
-  const id = Array.from(new Uint8Array(digest), (n) =>
-    n.toString(16).padStart(2, "0"),
-  ).join("");
-  const url = "/c/" + id;
-  const manifest = await bucket.get(id);
-  if (!manifest || needsVideoUpdate(await manifest.json()))
-    await storeVideo(bucket, id, chart);
-  return Response.json({ url, hasVideo: true });
+  "/.well-known/mcp/server-card.json": (origin) =>
+    data(serverCard(origin), "application/json; charset=utf-8"),
+};
+
+// The editor page is a static file. The Worker adds the parts every page shares.
+async function editor(request, env, origin) {
+  if (wantsMarkdown(request)) return markdown(home(origin));
+  const asset = await env.ASSETS.fetch(new Request(origin + "/"));
+  if (asset.status !== 200) return asset;
+  const structured = `<script type="application/ld+json">${JSON.stringify(jsonLd(site)).replaceAll("<", "\\u003c")}</script>`;
+  const page = new HTMLRewriter()
+    .on('meta[name="is-agentic-site-type"]', {
+      element: (e) => e.after(structured, { html: true }),
+    })
+    .on("span[data-brand]", {
+      element: (e) => e.setInnerContent(brandMark, { html: true }),
+    })
+    .on("footer[data-shared]", {
+      element: (e) => e.replace(footer, { html: true }),
+    })
+    .transform(asset);
+  return html(page.body, 200, { "cache-control": "no-cache" });
 }
 
-function needsVideoUpdate({ chart, fps, sweepVersion, layoutVersion }) {
-  return (
-    layoutVersion !== 3 ||
-    fps !== videoFps ||
-    (chart.sweep && sweepVersion !== 2)
-  );
-}
+// A share link read as Markdown: the numbers behind the picture.
+function chartMarkdown(origin, id, chart) {
+  const links = describe(origin, id, chart);
+  const unit = unitLabel(chart);
+  return `# ${chart.title}
 
-async function storeVideo(bucket, id, chart) {
-  const { poster, video } = await render(chart);
-  await Promise.all([
-    bucket.put(id + ".png", poster),
-    bucket.put(id + ".mp4", video),
-  ]);
-  await bucket.put(
-    id,
-    JSON.stringify({
-      chart,
-      ext: "mp4",
-      fps: videoFps,
-      sweepVersion: 2,
-      layoutVersion: 3,
-    }),
-  );
+A bouncing-ball benchmark chart made with Dicken Balls. The first row is the baseline.
+
+| Row | Value |
+| --- | --- |
+${chart.rows.map((r) => `| ${r.name.replaceAll("|", "\\|")} | ${amount(r)} ${unit} |`).join("\n")}
+${chart.note ? `\n${chart.note}\n` : ""}${chart.link ? `\nFull results: ${chart.link}\n` : ""}
+- Share link: ${links.url}
+- Video: ${links.video}
+- GIF: ${links.gif}
+- Image: ${links.image}
+- SVG: ${links.svg}
+- Settings as JSON: ${links.api}
+- Make your own: ${origin}/llms.txt
+`;
 }
 
 export default {
   async fetch(request, env) {
     const { pathname, origin } = new URL(request.url);
+    const reading = ["GET", "HEAD"].includes(request.method);
     if (pathname === "/telemetry.js") {
       const token = env.POSTHOG_PROJECT_TOKEN;
+      // Analytics load once the page is idle, so they never hold up the editor.
       return new Response(
         token
-          ? `import {start} from "/analytics.js";start(${JSON.stringify(token)});`
+          ? `const go=()=>import("/analytics.js").then((m)=>m.start(${JSON.stringify(token)}));const idle=()=>(window.requestIdleCallback??setTimeout)(go);document.readyState==="complete"?idle():addEventListener("load",idle,{once:true});`
           : "",
         {
           headers: {
@@ -101,16 +171,58 @@ export default {
       );
     }
     if (pathname === "/charts" && request.method === "POST")
-      return publish(request, env.CHARTS);
+      return publish(request, env, origin);
+
+    if (pathname === "/mcp" || pathname.startsWith("/api/")) {
+      if (request.method === "OPTIONS") return preflight();
+      if (pathname === "/mcp") return mcp(request, env, origin);
+      const id = pathname.match(/^\/api\/v1\/charts\/([^/]+)$/)?.[1];
+      const known = pathname === "/api/v1/charts" || id;
+      const allowed = id ? reading : request.method === "POST";
+      if (known && !allowed)
+        return problem(
+          origin,
+          405,
+          "method-not-allowed",
+          "Method not allowed",
+          `${request.method} is not supported on ${pathname}.`,
+          id
+            ? "Use GET to read a chart."
+            : `Use POST with a JSON body to create a chart. To read one, use GET ${origin}/api/v1/charts/{id}.`,
+          { headers: { allow: id ? "GET, HEAD, OPTIONS" : "POST, OPTIONS" } },
+        );
+      if (id) return readChart(request, env, origin, id);
+      if (known) return createChart(request, env, origin);
+      return problem(
+        origin,
+        404,
+        "not-found",
+        "No such API path",
+        `${pathname} is not part of the API.`,
+        `The API has two operations: POST ${origin}/api/v1/charts and GET ${origin}/api/v1/charts/{id}. See ${origin}/openapi.json.`,
+      );
+    }
+
+    if (reading) {
+      if (pathname === "/") return editor(request, env, origin);
+      if (discovery[pathname]) return discovery[pathname](origin);
+      if (pathname === "/developers")
+        return Response.redirect(origin + "/docs", 308);
+      const page = document(request, origin, pathname);
+      if (page) return page;
+    }
+
     const match = pathname.match(
-      /^\/c\/([0-9a-f]{64})(?:\/(chart\.svg|card\.png|video\.(?:mp4|webm)|player))?$/,
+      /^\/c\/([0-9a-f]{64})(?:\/(chart\.svg|chart\.gif|card\.png|video\.(?:mp4|webm)|player))?$/,
     );
-    if (!match) return env.ASSETS.fetch(request);
-    if (!["GET", "HEAD"].includes(request.method))
-      return error(405, "Use GET or HEAD");
+    if (!match) {
+      const asset = await env.ASSETS.fetch(request);
+      return asset.status === 404 ? notFound(request, origin) : asset;
+    }
+    if (!reading) return error(405, "Use GET or HEAD");
     const [, id, asset] = match;
     const manifest = await env.CHARTS.get(id);
-    if (!manifest) return error(404, "Chart not found");
+    if (!manifest) return notFound(request, origin);
     const snapshot = await manifest.json();
     const { chart, ext } = snapshot;
     const base = origin + "/c/" + id,
@@ -123,6 +235,17 @@ export default {
           "content-security-policy": "default-src 'none'",
         },
       });
+    if (asset === "chart.gif") {
+      if (!ext) return error(404, "This chart has no animation");
+      return new Response(await gif(env.CHARTS, id, chart), {
+        headers: {
+          "content-type": "image/gif",
+          "cache-control": "public, max-age=3600",
+          "x-content-type-options": "nosniff",
+          "content-security-policy": "default-src 'none'",
+        },
+      });
+    }
     if (asset === "card.png" || asset?.startsWith("video.")) {
       if (asset.startsWith("video.") && asset !== "video." + ext)
         return error(404, "Video not found");
@@ -156,14 +279,82 @@ export default {
     }
     if (asset === "player")
       return html(
-        `<!doctype html><meta name="viewport" content="width=device-width"><title>${title}</title><script type="module" src="/telemetry.js"></script><style>*{margin:0}body{background:#17221c}video,img{display:block;width:100%;height:100vh;object-fit:contain}</style>${ext ? `<video src="${base}/video.${ext}" poster="${base}/card.png" controls autoplay muted loop playsinline></video>` : `<img src="${base}/chart.svg" alt="${title}">`}`,
+        `<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>${title}</title><script type="module" src="/telemetry.js"></script><style>*{margin:0}body{background:${themes[chart.theme ?? "Studio"].bg}}video,img{display:block;width:100%;height:100vh;object-fit:contain}</style>${ext ? `<video src="${base}/video.${ext}" poster="${base}/card.png" controls autoplay muted loop playsinline></video>` : `<img src="${base}/chart.svg" alt="${title}">`}`,
       );
+    const alternate = {
+      link: `<${origin}/api/v1/charts/${id}>; rel="alternate"; type="application/json", </llms.txt>; rel="describedby"; type="text/plain"`,
+    };
+    if (wantsMarkdown(request))
+      return markdown(chartMarkdown(origin, id, chart), 200, alternate);
     const graphic =
       chart.sweep === undefined
         ? `<img src="${base}/chart.svg" alt="${title}">`
-        : `<div class="graphic"><div class="drawing">${chartSvg(chart)}</div><input type="range" aria-label="Playback speed" min="-9" max="9" step="0.001" value="${chart.scale}" style="top:${(100 * (plotHeight(chart) - 28)) / height(chart)}%"></div><script type="application/json" id="chart-settings">${JSON.stringify(chart).replaceAll("<", "\\u003c")}</script><script type="module" src="/viewer.mjs"></script>`;
+        : `<div class="drawing">${chartSvg(chart)}</div><input type="range" aria-label="Playback speed" min="-9" max="9" step="0.001" value="${chart.scale}" style="${Object.entries(
+            sliderOverlay(chart),
+          )
+            .map(([k, v]) => k + ":" + v)
+            .join(
+              ";",
+            )}"><script type="application/json" id="chart-settings">${JSON.stringify(chart).replaceAll("<", "\\u003c")}</script><script type="module" src="/viewer.mjs"></script>`;
+    const icon = (path) =>
+      `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+    const download = icon(
+      '<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>',
+    );
+    const outline = buttonVariants({ variant: "outline" });
+    const description = `${chart.rows
+      .slice(0, 4)
+      .map((r) => `${r.name}: ${amount(r)} ${unitLabel(chart)}`)
+      .join(", ")}${chart.rows.length > 4 ? ", and more" : ""}. A bouncing-ball benchmark chart.`;
+    const meta = [
+      `<meta property="og:title" content="${title}">`,
+      `<meta property="og:description" content="${escape(description)}">`,
+      `<meta property="og:url" content="${base}">`,
+      `<meta property="og:image" content="${base}/card.png">`,
+      `<meta name="twitter:image" content="${base}/card.png">`,
+      `<meta name="twitter:title" content="${title}">`,
+      `<meta name="twitter:card" content="${ext ? "player" : "summary_large_image"}">`,
+      `<link rel="alternate" type="application/json" href="${origin}/api/v1/charts/${id}">`,
+      ...(ext
+        ? [
+            `<meta property="og:type" content="video.other">`,
+            `<meta property="og:video" content="${base}/video.${ext}">`,
+            `<meta property="og:video:type" content="video/${ext}">`,
+            `<meta property="og:video:width" content="764">`,
+            `<meta property="og:video:height" content="${h}">`,
+            `<meta name="twitter:player" content="${base}/player">`,
+            `<meta name="twitter:player:stream" content="${base}/video.${ext}">`,
+            `<meta name="twitter:player:stream:content_type" content="video/${ext}">`,
+            `<meta name="twitter:player:width" content="764">`,
+            `<meta name="twitter:player:height" content="${h}">`,
+          ]
+        : [`<meta property="og:type" content="website">`]),
+    ].join("");
+    const actions = [
+      ext &&
+        `<a class="${buttonVariants()}" href="https://x.com/intent/post?url=${encodeURIComponent(base)}" target="_blank" rel="noopener noreferrer">${icon('<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/>')}Post on X</a>`,
+      chart.link &&
+        `<a data-results-link class="${ext ? outline : buttonVariants()}" href="${escape(chart.link)}" rel="noopener noreferrer">View benchmark results${icon('<path d="M7 7h10v10"/><path d="M7 17 17 7"/>')}</a>`,
+      `<div class="${groupClass} h-9" role="group" aria-label="Download"><span class="${labelClass}">${download}Download</span>${formats
+        .filter((f) => ext || !/mp4|gif/.test(f.file))
+        .map(
+          (f) =>
+            `<a class="${formatClass}" href="${base}/${f.file}" download="${f.file}" aria-label="${f.name}">${f.label}</a>`,
+        )
+        .join("")}</div>`,
+    ]
+      .filter(Boolean)
+      .join("");
     return html(
-      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · Dicken Balls</title><meta property="og:title" content="${title}"><meta property="og:url" content="${base}"><meta property="og:image" content="${base}/card.png"><meta name="twitter:image" content="${base}/card.png"><meta name="twitter:title" content="${title}"><meta name="twitter:card" content="${ext ? "player" : "summary_large_image"}">${ext ? `<meta property="og:type" content="video.other"><meta property="og:video" content="${base}/video.${ext}"><meta property="og:video:type" content="video/${ext}"><meta property="og:video:width" content="764"><meta property="og:video:height" content="${h}"><meta name="twitter:player" content="${base}/player"><meta name="twitter:player:stream" content="${base}/video.${ext}"><meta name="twitter:player:stream:content_type" content="video/${ext}"><meta name="twitter:player:width" content="764"><meta name="twitter:player:height" content="${h}">` : ""}<link rel="stylesheet" href="/styles.css"><script type="module" src="/telemetry.js"></script></head><body><header><b class="brand">Dicken Balls Charts</b><a href="/">Chart studio ↗</a></header><main><h1>${title}</h1><div class="preview">${graphic}</div>${ext ? "<p>Paste this page’s link into a tweet to show the chart as a video card.</p>" : ""}<footer>${chart.link ? `<a data-results-link class="primary" href="${escape(chart.link)}" rel="noopener noreferrer">View benchmark results ↗</a>` : ""}${ext ? `<a href="${base}/video.${ext}" download>Download video</a>` : ""}<a href="${base}/card.png" download>Download card</a><a href="${base}/chart.svg" download>Download SVG</a></footer></main></body></html>`,
+      shell(origin, {
+        title: `${title} · Dicken Balls`,
+        description,
+        path: "/c/" + id,
+        head: meta,
+        main: `<main class="mx-auto ${tall} max-w-[814px] px-4 py-8 sm:px-6 sm:py-12"><h1 class="text-2xl leading-tight font-bold tracking-tight text-balance sm:text-3xl">${title}</h1><figure class="graphic mbs-6 overflow-clip rounded-xl border">${graphic}</figure><div class="mbs-5 flex flex-wrap gap-2">${actions}</div>${ext ? `<p class="mbs-5 max-w-[62ch] text-muted-foreground">Post this page’s link on X and the chart plays as a video under your text.</p>` : ""}</main>`,
+      }),
+      200,
+      alternate,
     );
   },
 };

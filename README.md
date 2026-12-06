@@ -4,17 +4,64 @@ A React chart editor for bouncing-ball latency comparisons inspired by Ben J. Di
 
 ## Run locally
 
-With Elide 1.6.3, Bun, and Wrangler 4 on PATH, run `wrangler dev --local`. Wrangler invokes `elide run site`, which installs React through Elide, builds the static site, and bundles the browser JavaScript with Bun. Local Wrangler emulates the R2 bucket. To build without starting a server, run `elide run site`.
+With Elide 1.6.3, Bun, and Wrangler 4 on PATH, run `wrangler dev --local`. Wrangler invokes `elide run site`, which installs the npm packages through Elide, builds the static site from `src/`, bundles the editor in `ui/` with Bun, and compiles `ui/styles.css` with the Tailwind CLI. Local Wrangler emulates the R2 bucket. To build without starting a server, run `elide run site`. Wrangler rebuilds when a file under `src`, `ui`, `client`, `renderer`, or `server` changes. Locally the Worker sees `http://dickenballs.xyz` as its own address, so links in API answers and docs point there and not at localhost.
+
+## Design
+
+The editor uses Tailwind 4 and shadcn-style components built on Radix, kept in `ui/components/ui`. Colors are CSS variables at the top of `ui/styles.css`, with a light and a dark set. The Worker renders the share page as plain HTML with the same stylesheet and the button classes from `ui/lib/variants.mjs`.
+
+The page is set in Liberation Mono, the typeface the charts and videos use, so the live preview matches the export. `src/fonts` holds WOFF2 copies of the two files in `renderer/`, made with `fonttools ttLib.woff2 compress` and covered by `renderer/FONT-LICENSE`.
+
+The live preview is drawn as a mock tweet, because a share link posted on X plays the video under the tweet text. The authors shown there are the `authors` object in `ui/app.jsx`, with avatars in `src/ben.jpg` and `src/jeff.jpg`. The tweet is a mock-up and carries a "Not real yet" tag. Loading the "Numbers every engineer should know" example switches the author to Jeff Dean with a random joke line, and loading another example switches back.
+
+The header, the heading and the footer of the home page are plain HTML in `src/index.html`, so they show before the editor's script runs. The Worker fills in the brand mark, the shared footer from `server/pages.mjs` and the JSON-LD block when it serves `/`.
+
+The styles follow the rules at good-css.com: logical properties, `oklch()` color tokens, hover styles only for pointers that hover, outline focus rings, a pressed state on every control, and motion only when the visitor has not asked for less. The tokens use `light-dark()`, which needs Chrome 123, Firefox 120 or Safari 17.5.
+
+Every chart theme shares one layout in `src/chart.mjs`. A theme is a palette. After changing the drawing, raise `layoutVersion` in `worker.mjs` so published charts render their video and card again on the next request.
 
 ## Share a chart
 
 Use the slider in the graphic to adjust playback. Select **Include playback slider and sweep the speed in the video** for a six-second clip that visits slower and faster settings and returns to the chosen speed. The unchecked option produces a four-second clip at the chosen speed.
 
-**Create share link** sends chart JSON to the Worker. It rasterizes the static chart once with resvg, composites the moving markers, and encodes 60 frames per second as H.264 in an MP4 container using minih264 and minimp4 compiled to WebAssembly. A content-addressed R2 manifest references the completed MP4 and PNG. Repeated publication of the same inputs reuses both. Social crawlers fetch completed media. Previously published charts keep their original URLs.
+**Post on X** opens a new tab during the click, sends the chart JSON to the Worker, and moves the tab to X's composer with the share link and the chart title filled in. If the browser blocks the tab, the link is shown with a **Post on X** button. **Get the link** does the same without opening X.
 
-Under `/c/<chart hash>`, the HTML page includes social metadata. Append `/chart.svg`, `/card.png`, `/video.mp4`, or `/player` for the corresponding export. The share page also provides a video download.
+The Worker gets the chart JSON. It rasterizes the static chart once with resvg, composites the moving markers, and encodes 60 frames per second as H.264 in an MP4 container using minih264 and minimp4 compiled to WebAssembly. A content-addressed R2 manifest references the completed MP4 and PNG. Repeated publication of the same inputs reuses both. Social crawlers fetch completed media. Previously published charts keep their original URLs.
+
+Under `/c/<chart hash>`, the HTML page includes social metadata. Append `/chart.svg`, `/card.png`, `/video.mp4`, `/chart.gif`, or `/player` for the corresponding export. The share page and the editor offer all four files in one download control, defined in `ui/lib/downloads.mjs`.
+
+The GIF is rendered the first time it is requested and then kept in R2. `renderer/gif.mjs` writes it at 25 frames per second with one palette of up to 255 colors, and after the first frame each frame holds only the pixels that changed. A three-row chart is about 0.3 MB and the tallest chart about 2.6 MB.
 
 The small encoder binary is checked in. Rebuild it with `sh renderer/rebuild.sh` using Zig 0.15.2. The script pins the upstream library revisions.
+
+### Video quality
+
+The chart is flat color with small moving markers, so the encoder is tuned to keep the background clean instead of saving bits. The settings are at the top of `renderer/video.mjs`:
+
+- A key frame every second, so seeking and looping start from a clean picture.
+- Quantizer 10, or 12 for charts taller than 1200 pixels. Lower is sharper and larger. The encoder accepts 10 to 51.
+- Skip error 1. minih264 normally leaves a block untouched when it differs only slightly from the previous frame, which left faint trails behind the markers.
+- Markers are drawn at quarter-pixel positions, so slow rows glide instead of stepping.
+
+`renderer/encoder.c` also rounds coefficients to nearest and averages each 2×2 block for chroma. A three-row chart with the sweep is about 0.7 MB. The tallest chart, 32 rows with the sweep, is about 8.5 MB and takes about six seconds of CPU. The encoder stops at 16 MB.
+
+The video is H.264 only. X player cards and every current browser play it, and a `<video>` request does not say which codecs the browser supports, so the Worker cannot choose a format from the `Accept` header. Another format would need a second file and a `<source>` element on the player page.
+
+## Agents and scripts
+
+Everything the editor does is also an API, described for agents in several places. The code is in `server/`.
+
+- `POST /api/v1/charts` takes a title and rows and returns the share link with links to the video, GIF, PNG and SVG. `GET /api/v1/charts/{id}` returns the settings behind a chart. Missing fields get defaults, and a missing `scale` is chosen so the fastest row crosses about once a second. Errors are RFC 9457 problem JSON that lists each invalid field.
+- `/llms.txt` says when to use the site and how to call it. `/openapi.json` is the OpenAPI 3.1 description. `/.well-known/api-catalog` (RFC 9727) and a `Link` header on every page point to both. `/docs` is the same guide for people, and `/developers` redirects to it.
+- `/mcp` is a stateless MCP server over Streamable HTTP with two tools, `create_chart` and `get_chart`. Its card is at `/.well-known/mcp/server-card.json`.
+- The home page, `/docs`, `/about`, `/privacy`, share pages and the 404 page answer `Accept: text/markdown` with Markdown and send `Vary: Accept`.
+- `/robots.txt` and `/sitemap.xml` are generated by the Worker. Update `updated` in `server/content.mjs` when the pages change.
+
+Creating charts is limited to 20 requests a minute for each address and reading to 120, through the two `ratelimits` bindings in `wrangler.toml`. The limits are repeated in `server/api.mjs`, which writes them into the docs and the `RateLimit-Policy` header, so change both together.
+
+`/about` and `/privacy` are written in `server/content.mjs`. The privacy page describes what the code does today. Update it when the analytics or storage change.
+
+The checks used while building this: `npx lighthouse` on `/`, `/docs` and a share page, `npx @redocly/cli lint` on `/openapi.json`, and `npx @modelcontextprotocol/inspector --cli <origin>/mcp --transport http --method tools/list`.
 
 ## Deploy
 

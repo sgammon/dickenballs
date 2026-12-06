@@ -23,4 +23,31 @@ export const examples = [
       ["Within one AZ", 0.339],
     ],
   },
+  {
+    title: "Numbers every engineer should know",
+    unit: "ns",
+    // Slowed until a main memory reference takes one second.
+    scale: -7,
+    source: "https://gist.github.com/jboner/2841832",
+    credit:
+      "Latency numbers from Jeff Dean and Peter Norvig, compiled by Jonas Bonér",
+    // The tweet preview changes author while this example is loaded.
+    author: "jeff",
+    rows: [
+      ["L1 cache reference", 0.5],
+      ["Branch mispredict", 5],
+      ["L2 cache reference", 7],
+      ["Mutex lock/unlock", 25],
+      ["Main memory reference", 100],
+      ["Compress 1 KB with Zippy", 3000],
+      ["Send 1 KB over 1 Gbps", 10000],
+      ["Read 4 KB from SSD", 150000],
+      ["Read 1 MB from memory", 250000],
+      ["Datacenter round trip", 500000],
+      ["Read 1 MB from SSD", 1000000],
+      ["Disk seek", 10000000],
+      ["Read 1 MB from disk", 20000000],
+      ["CA to Netherlands to CA", 150000000],
+    ],
+  },
 ];

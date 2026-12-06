@@ -6,13 +6,27 @@ compatibility_date = "2025-04-01"
 [assets]
 directory = ".dev/sites/main"
 binding = "ASSETS"
+# The Worker answers the home page itself, so it can serve Markdown to agents.
+run_worker_first = ["/"]
 
 [[r2_buckets]]
 binding = "CHARTS"
 bucket_name = "dicken-balls-charts"
 
+# Rendering a video costs CPU, so creating charts is limited per address.
+[[ratelimits]]
+name = "CREATE_LIMIT"
+namespace_id = "1001"
+simple = { limit = 20, period = 60 }
+
+[[ratelimits]]
+name = "READ_LIMIT"
+namespace_id = "1002"
+simple = { limit = 120, period = 60 }
+
 [build]
 command = "elide run site"
+watch_dir = ["src", "ui", "client", "renderer", "server"]
 
 [[rules]]
 type = "Data"

@@ -3,12 +3,83 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Dicken Balls Charts</title>
+    <title>Dicken Balls: bouncing-ball benchmark charts</title>
+    <meta
+      name="description"
+      content="Turn benchmark numbers into a bouncing-ball comparison and share it as a video. Free, with an API for agents and scripts."
+    />
+    <link rel="canonical" href="https://dickenballs.xyz/" />
+    <meta property="og:title" content="Dicken Balls" />
+    <meta
+      property="og:description"
+      content="Turn benchmark numbers into a bouncing-ball comparison and share it as a video."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://dickenballs.xyz/" />
+    <meta property="og:image" content="https://dickenballs.xyz/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="is-agentic-site-type" content="app" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link
+      rel="preload"
+      href="/fonts/LiberationMono-Regular.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fonts/LiberationMono-Bold.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <script src="/mode.js"></script>
     <link rel="stylesheet" href="/styles.css" />
     <script type="module" src="/telemetry.js"></script>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- The header, heading and footer are plain HTML, so they show before the editor's script runs. -->
+    <header class="border-be">
+      <div
+        class="mx-auto flex h-14 max-w-[1360px] items-center justify-between gap-4 px-4 sm:px-6"
+      >
+        <a
+          href="/"
+          class="flex items-center gap-3 font-bold no-underline active:opacity-70"
+          ><span data-brand></span>Dicken Balls</a
+        >
+        <div id="tools" class="flex items-center gap-1"></div>
+      </div>
+    </header>
+    <main class="mx-auto max-w-[1360px] px-4 pbe-24 sm:px-6">
+      <div class="py-6 sm:py-8">
+        <h1
+          class="text-title leading-[1.15] font-bold tracking-tight text-balance"
+        >
+          Add some Dicken Balls to your life<span class="sr-only">.</span
+          ><span
+            aria-hidden="true"
+            class="ball ms-[0.18em] size-[0.42em] bg-[oklch(0.765_0.1395_20.83)] motion-safe:animate-drop"
+          ></span>
+        </h1>
+        <p class="mbs-3 text-muted-foreground">
+          Turn benchmark numbers into a bouncing-ball comparison.
+        </p>
+        <noscript>
+          <p class="mbs-6 max-w-[64ch]">
+            The chart editor needs JavaScript. Without it, you can still make a
+            chart by sending JSON to the API, described in the
+            <a class="underline" href="/docs">API guide</a>.
+          </p>
+        </noscript>
+      </div>
+      <!-- Tall enough to keep the footer below the fold until the editor fills it. -->
+      <div id="root" class="min-h-dvh"></div>
+    </main>
+    <footer data-shared></footer>
     <script type="module" src="/app.js"></script>
   </body>
 </html>

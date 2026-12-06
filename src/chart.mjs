@@ -1,9 +1,11 @@
+// A theme is a palette. Every theme shares one layout.
 export const themes = {
   Dicken: {
-    bg: "#fff",
-    text: "#000",
-    muted: "#333",
-    line: "#ddd",
+    bg: "#ffffff",
+    text: "#000000",
+    muted: "#595959",
+    plate: "#f0f0f0",
+    line: "#dddddd",
     win: "#166534",
     colors: [
       "#FF8C8C",
@@ -18,28 +20,58 @@ export const themes = {
     ],
   },
   Classic: {
-    bg: "#f5f5f5",
-    text: "#333333",
-    muted: "#565656",
-    line: "#bbbbbb",
+    bg: "#f4f4f1",
+    text: "#1c1c1c",
+    muted: "#5c5c58",
+    plate: "#e6e6e1",
+    line: "#cdcdc6",
     win: "#177338",
-    colors: ["#ff6b6b", "#4ecdc4", "#45b7d1", "#96ceb4", "#feca57"],
+    colors: [
+      "#ff6b6b",
+      "#4ecdc4",
+      "#45b7d1",
+      "#96ceb4",
+      "#feca57",
+      "#a78bfa",
+      "#f78fb3",
+      "#7f9cf5",
+    ],
   },
   Midnight: {
     bg: "#10131a",
     text: "#f3f6ff",
-    muted: "#bbc7df",
-    line: "#495670",
+    muted: "#a9b6d1",
+    plate: "#1a2030",
+    line: "#353f57",
     win: "#84efad",
-    colors: ["#74b4ff", "#ffad76", "#d598ff", "#70ded9"],
+    colors: [
+      "#74b4ff",
+      "#ffad76",
+      "#d598ff",
+      "#70ded9",
+      "#ff8fa3",
+      "#f5e17a",
+      "#8ee68e",
+      "#b9c4ff",
+    ],
   },
   Studio: {
     bg: "#17221c",
     text: "#f2f4ea",
     muted: "#acb5ae",
-    line: "#57655c",
+    plate: "#213029",
+    line: "#3c4c42",
     win: "#c5f277",
-    colors: ["#c5f277", "#bba5ff", "#ffae76", "#7edee3", "#f79dbb"],
+    colors: [
+      "#c5f277",
+      "#bba5ff",
+      "#ffae76",
+      "#7edee3",
+      "#f79dbb",
+      "#f3e37c",
+      "#8fb8ff",
+      "#e9e9dc",
+    ],
   },
 };
 export const units = {
@@ -73,8 +105,8 @@ export function changeUnit(c, unit) {
 export const shapes = {
   Circle: '<circle r="9"/>',
   Square: '<rect x="-8" y="-8" width="16" height="16" rx="2"/>',
-  Diamond: '<path d="M0 -11 L11 0 0 11 -11 0Z"/>',
-  Bolt: '<path d="M2 -12 -9 2 -1 2 -3 12 10 -3 2 -3Z"/>',
+  Diamond: '<path d="M0 -10.5 10.5 0 0 10.5 -10.5 0Z"/>',
+  Bolt: '<path d="M1.5 -12 -9.5 2 -1.5 2 -3.5 12 9.5 -3 1.5 -3Z"/>',
 };
 export const seed = {
   title: "Cache latency",
@@ -112,7 +144,7 @@ export function validLink(link) {
   }
 }
 function footerLines(c, compact) {
-  const width = compact ? 43 : 84;
+  const width = compact ? 46 : 84;
   const lines = [];
   let message = (c.note ?? "").trim().replace(/\s+/g, " ");
   while (message.length > width) {
@@ -130,7 +162,7 @@ function footerLines(c, compact) {
 }
 const footerHeight = (c, compact) => {
   const count = footerLines(c, compact).length;
-  return count ? count * 18 + 12 : 0;
+  return count ? count * 18 + 20 : 0;
 };
 export function valid(c) {
   const label = (s, n) =>
@@ -178,34 +210,47 @@ export function crossing(c, r) {
       : amount(r) / amount(c.rows[0]);
   return higherWins(c) ? 1 / amount(r) : amount(r) * units[c.unit ?? "ms"];
 }
-// Keep the largest chart within the encoder's 2200-pixel height limit.
+// Drawing geometry in pixels. The export is 764 wide; the compact phone layout is 380.
+const W = 764,
+  PAD = 24,
+  HEAD = 72,
+  PLATE = 224,
+  RADIUS = 20,
+  SLIDER = 60;
+const TRACK = [PAD + PLATE + 16, W - PAD];
+const TRAVEL = [TRACK[0] + 2 + RADIUS, TRACK[1] - 2 - RADIUS];
+const COMPACT = { w: 380, pad: 16, head: 48, pitch: 80, radius: 12 };
+const fontFamily =
+  "Liberation Mono,ui-monospace,SFMono-Regular,Menlo,Consolas,monospace";
+// The encoder accepts even heights up to 2400 pixels. Shrink rows to keep 32 of them inside it.
 const rowPitch = (c) => Math.min(82, Math.floor(2032 / c.rows.length / 2) * 2);
 export const plotHeight = (c, compact = false) =>
   (compact
-    ? 48 + 82 * c.rows.length
-    : c.theme === "Dicken"
-      ? 60 + rowPitch(c) * c.rows.length
-      : 104 + c.rows.length * 62) + (c.sweep !== undefined ? 48 : 0);
+    ? COMPACT.head + COMPACT.pitch * c.rows.length + 8
+    : HEAD + rowPitch(c) * c.rows.length + 10) +
+  (c.sweep !== undefined ? SLIDER : 0);
 export const height = (c, compact = false) =>
   plotHeight(c, compact) + footerHeight(c, compact);
-export const sliderX = (scale) => 270 + (scale + 9) * 20;
-// Ben's EC2 chart uses a 1000-unit drawing. Keep its geometry at our export width.
-const referenceScale = 764 / 1000;
-export const rowCenter = (c, i) =>
-  c.theme === "Dicken" ? 58 + (i + 0.5) * rowPitch(c) : 104 + 62 * i;
-export const markerX = (phase, c) => {
-  const fraction = 1 - Math.abs(2 * phase - 1);
-  return c.theme === "Dicken"
-    ? (288 + 644 * fraction) * referenceScale
-    : 200 + 350 * fraction;
-};
-export function markerShape(c, r) {
-  return c.theme === "Dicken"
-    ? `<g transform="scale(${(28 * referenceScale) / 9})" filter="url(#scaled-shadow)">${shapes[r.shape]}</g>`
-    : shapes[r.shape];
+export const sliderHeight = SLIDER;
+export const sliderX = (scale) => TRAVEL[0] + (scale + 9) * 24;
+export const sliderY = (c, compact = false) => plotHeight(c, compact) - 38;
+// Where the range input sits over the drawn slider, for a 16-pixel thumb.
+export const sliderOverlay = (c, compact = false) => ({
+  top: (100 * sliderY(c, compact)) / height(c, compact) + "%",
+  left: `calc(${(100 * sliderX(-9)) / W}% - 8px)`,
+  width: `calc(${(100 * (sliderX(9) - sliderX(-9))) / W}% + 16px)`,
+});
+export const rowCenter = (c, i) => HEAD + (i + 0.5) * rowPitch(c);
+export const markerX = (phase) =>
+  TRAVEL[0] + (TRAVEL[1] - TRAVEL[0]) * (1 - Math.abs(2 * phase - 1));
+export const spriteSize = 72;
+export function markerShape(r, radius = RADIUS) {
+  return `<g transform="scale(${radius / 9})" stroke="#000" stroke-opacity=".16" stroke-width=".4" stroke-linejoin="round" filter="url(#ball-shadow)">${shapes[r.shape]}</g>`;
 }
+export const knobShape = (theme) =>
+  `<circle r="8" fill="${theme.text}" stroke="${theme.bg}" stroke-width="2"/>`;
 export const spriteDefs =
-  '<defs><filter id="scaled-shadow" x="-35%" y="-35%" width="170%" height="170%"><feDropShadow dx=".26" dy=".26" stdDeviation=".52" flood-opacity=".2"/></filter></defs>';
+  '<defs><filter id="ball-shadow" x="-40%" y="-40%" width="180%" height="190%"><feDropShadow dx="0" dy=".45" stdDeviation=".6" flood-opacity=".24"/></filter></defs>';
 // At this exponent the row crosses once per real second. Round to the slider step.
 export function focusScale(seconds) {
   return Math.min(
@@ -239,6 +284,23 @@ export function sweepScale(c, t) {
   return c.scale;
 }
 
+// Group the integer digits of a plain decimal: 10000000 becomes 10,000,000.
+export function grouped(n) {
+  const text = String(n);
+  if (!/^\d+(\.\d+)?$/.test(text)) return text;
+  const [whole, fraction] = text.split(".");
+  return (
+    whole.replace(/\B(?=(\d{3})+$)/g, ",") + (fraction ? "." + fraction : "")
+  );
+}
+const clip = (text, length) =>
+  escape(
+    text.length > length ? text.slice(0, length - 1).trimEnd() + "…" : text,
+  );
+// Liberation Mono advances 0.6 em per character, so a title can be sized to fit.
+const fit = (text, width, size) =>
+  Math.min(size, Math.floor(width / (0.6 * text.length)));
+
 export function chartSvg(
   c,
   time = null,
@@ -251,57 +313,63 @@ export function chartSvg(
 ) {
   const theme = themes[c.theme ?? "Studio"];
   const { colors } = theme;
+  const unit = escape(unitLabel(c));
+  const pitch = rowPitch(c);
   const rows = c.rows
     .map((r, i) => {
-      const y = rowCenter(c, i),
-        period = (2 * crossing(c, r)) / 10 ** c.scale;
-      const x = markerX(((time ?? 0) % period) / period, c);
+      const period = (2 * crossing(c, r)) / 10 ** c.scale;
+      const phase = ((time ?? 0) % period) / period;
       const ratio = higherWins(c)
         ? amount(r) / amount(c.rows[0])
         : amount(c.rows[0]) / amount(r);
       const speed =
-        i === 0 ? "Baseline" : Number(ratio.toPrecision(3)) + "× performance";
+        i === 0
+          ? "Baseline"
+          : grouped(Number(ratio.toPrecision(3))) + "× performance";
+      const tone = ratio > 1 ? theme.win : theme.muted;
+      const value = `${grouped(amount(r))} ${unit}`;
+      const ball = (from, to, radius) =>
+        backdrop
+          ? ""
+          : `<g fill="${colors[i % colors.length]}" transform="translate(${from + (to - from) * (1 - Math.abs(2 * phase - 1))} 0)">${time === null ? `<animateTransform attributeName="transform" type="translate" values="${from} 0;${to} 0;${from} 0" dur="${period}s" repeatCount="indefinite"/>` : ""}${markerShape(r, radius)}</g>`;
+      const track = (from, to, wall) =>
+        `<path d="M${from} 0H${to}" stroke="${theme.line}" stroke-width="2"/><path d="M${from} ${-wall}V${wall}M${to} ${-wall}V${wall}" stroke="${theme.line}" stroke-width="2" stroke-linecap="round"/>`;
       if (compact) {
-        const center = 72 + i * 82,
-          start = 28,
-          end = 352;
-        const position =
-          start +
-          (end - start) *
-            (1 - Math.abs((2 * ((time ?? 0) % period)) / period - 1));
-        return `<g transform="translate(0 ${center})"><text x="14" y="-4" font-size="14" font-weight="bold">${escape(r.name.length > 27 ? r.name.slice(0, 26) + "…" : r.name)}</text><text x="366" y="-4" text-anchor="end" font-size="11" fill="${ratio > 1 ? theme.win : theme.muted}">${speed}</text><text x="14" y="12" font-size="12">${amount(r)} ${escape(unitLabel(c))}</text><path d="M14 32H366" stroke="${theme.line}" stroke-width="2"/><g transform="translate(0 32)"><g fill="${colors[i % colors.length]}" transform="translate(${position} 0)">${time === null ? `<animateTransform attributeName="transform" type="translate" values="${start} 0;${end} 0;${start} 0" dur="${period}s" repeatCount="indefinite"/>` : ""}<g transform="scale(1.3)">${shapes[r.shape]}</g></g></g></g>`;
+        const { w, pad, head, pitch, radius } = COMPACT;
+        return `<g transform="translate(0 ${head + i * pitch})"><text x="${pad}" y="20" font-size="13" font-weight="bold" word-spacing="-.12em">${clip(r.name, 26)}</text><text x="${w - pad}" y="20" text-anchor="end" font-size="11" fill="${tone}">${speed}</text><text x="${pad}" y="36" font-size="11" fill="${theme.muted}">${value}</text><g transform="translate(0 58)">${track(pad, w - pad, 8)}${ball(pad + 2 + radius, w - pad - 2 - radius, radius)}</g></g>`;
       }
-      if (c.theme === "Dicken") {
-        const start = markerX(0, c),
-          end = markerX(0.5, c),
-          color = colors[i % colors.length];
-        const motion =
-          time === null
-            ? `<animateTransform attributeName="transform" type="translate" values="${start} 0;${end} 0;${start} 0" dur="${period}s" repeatCount="indefinite"/>`
-            : "";
-        return `<g transform="translate(0 ${y})"><g transform="scale(${referenceScale})"><rect y="-35" width="250" height="70" rx="5" fill="#f0f0f0"/><g text-anchor="end"><text x="240" y="-15" font-size="14" font-weight="bold">${escape(r.name.length > 27 ? r.name.slice(0, 26) + "…" : r.name)}</text><text x="240" y="5" font-size="11" fill="${ratio > 1 ? theme.win : theme.text}">${speed}</text><text x="240" y="25" font-size="10" font-style="italic">${amount(r)} ${escape(unitLabel(c))}</text></g><path d="M260 0h700" stroke="#ddd" stroke-width="2"/></g>${backdrop ? "" : `<g fill="${color}" transform="translate(${x} 0)">${motion}${markerShape(c, r)}</g>`}</g>`;
-      }
-      return `<g transform="translate(0 ${y})"><text x="26" y="-3" font-size="15">${escape(r.name.slice(0, 18))}</text><text x="26" y="17" font-size="12" fill="${theme.muted}">${amount(r)} ${escape(unitLabel(c))}</text><path d="M190 0H560" stroke="${theme.line}" stroke-dasharray="2 5"/><path d="M190 -9V9 M560 -9V9" stroke="${theme.line}"/><g fill="${colors[i % colors.length]}" transform="translate(${x} 0)">${time === null ? `<animateTransform attributeName="transform" type="translate" values="200 0;550 0;200 0" dur="${period}s" repeatCount="indefinite"/>` : ""}${backdrop ? "" : shapes[r.shape]}</g><text x="737" y="5" text-anchor="end" font-size="14" fill="${ratio > 1 ? theme.win : theme.muted}">${speed}</text></g>`;
+      const plate = Math.min(56, pitch - 8),
+        edge = PAD + PLATE - 12;
+      return `<g transform="translate(0 ${rowCenter(c, i)})"><rect x="${PAD}" y="${-plate / 2}" width="${PLATE}" height="${plate}" rx="8" fill="${theme.plate}"/><g text-anchor="end"><text x="${edge}" y="-10" font-size="13" font-weight="bold" word-spacing="-.12em">${clip(r.name, 25)}</text><text x="${edge}" y="5" font-size="11" fill="${theme.muted}">${value}</text><text x="${edge}" y="20" font-size="11" fill="${tone}">${speed}</text></g>${track(TRACK[0], TRACK[1], 12)}${ball(TRAVEL[0], TRAVEL[1], RADIUS)}</g>`;
     })
     .join("");
   const plot =
-    plotHeight(c, compact) - (c.sweep !== undefined && !slider ? 48 : 0);
+    plotHeight(c, compact) - (c.sweep !== undefined && !slider ? SLIDER : 0);
   const h = plot + footerHeight(c, compact) + (watermark ? 20 : 0);
+  const pad = compact ? COMPACT.pad : PAD,
+    width = compact ? COMPACT.w : W;
   const footer = footerLines(c, compact)
     .map(
       (line, i) =>
-        `<text x="14" y="${plot + 16 + i * 18}" font-size="13" fill="${theme.muted}">${escape(line)}</text>`,
+        `<text x="${pad}" y="${plot + 16 + i * 18}" font-size="12" fill="${theme.muted}">${escape(line)}</text>`,
     )
     .join("");
   const mark = watermark
-    ? `<text x="750" y="${h - 7}" text-anchor="end" font-family="Liberation Sans,sans-serif" font-size="12" fill="${theme.text}" opacity=".52">dickenballs.xyz</text>`
+    ? `<text x="${W - PAD}" y="${h - 9}" text-anchor="end" font-size="11" fill="${theme.muted}">dickenballs.xyz</text>`
     : "";
-  if (compact) {
-    const knob = (sliderX(c.scale) * 380) / 764;
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="380" height="${h}" viewBox="0 0 380 ${h}" font-family="${c.theme === "Dicken" ? "monospace" : "Arial,sans-serif"}" fill="${theme.text}"><title>${escape(c.title)}</title><rect width="100%" height="100%" fill="${theme.bg}"/><text x="14" y="31" font-weight="bold" font-size="17">${escape(c.title.length > 32 ? c.title.slice(0, 31) + "…" : c.title)}</text>${rows}${slider ? `<g transform="translate(0 ${plot - 28})"><text x="14" y="4" font-size="12">Playback speed</text><path d="M134 0H313" stroke="${theme.line}" stroke-width="3"/><circle cx="${knob}" r="6" fill="${theme.text}"/><text x="370" y="4" text-anchor="end" font-size="11">${shortNumber(10 ** c.scale)}×</text></g>` : ""}${footer}</svg>`;
-  }
-  const controls = slider
-    ? `<g transform="translate(0 ${plot - 28})"><text x="26" y="5" font-size="15">Playback speed</text><line x1="270" x2="630" stroke="${theme.line}" stroke-width="3"/>${[-9, -6, -3, 0, 3, 6, 9].map((n) => `<text x="${sliderX(n)}" y="20" font-size="10" text-anchor="middle">10^${n}×</text>`).join("")}${backdrop ? "" : `<circle cx="${sliderX(c.scale)}" r="7" fill="${theme.text}"/><text x="737" y="5" text-anchor="end" font-size="13">${shortNumber(10 ** c.scale)}×</text>`}</g>`
-    : "";
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="764" height="${h}" viewBox="0 0 764 ${h}" font-family="${c.theme === "Dicken" ? "Liberation Mono,monospace" : "Arial,sans-serif"}" fill="${theme.text}"><title>${escape(c.title)}</title>${c.theme === "Dicken" ? spriteDefs : ""}<defs><pattern id="dots" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".7" fill="#344038"/></pattern></defs><rect width="100%" height="100%" fill="${theme.bg}"/>${c.theme === "Studio" || !c.theme ? '<rect width="100%" height="100%" fill="url(#dots)"/>' : ""}${c.theme === "Dicken" ? `<text x="${475 * referenceScale}" y="35" text-anchor="middle" font-size="19" font-weight="bold">${escape(c.title)}</text>` : `<text x="26" y="43" font-size="25" font-weight="bold">${escape(c.title)}</text><path d="M26 65H738" stroke="${theme.line}"/>`}${rows}${controls}${footer}${mark}</svg>`;
+  const speed = shortNumber(10 ** c.scale);
+  const knob = (x) =>
+    backdrop ? "" : `<g transform="translate(${x} 0)">${knobShape(theme)}</g>`;
+  const rail = (from, to) =>
+    `<path d="M${from} 0H${to}" stroke="${theme.line}" stroke-width="2" stroke-linecap="round"/>`;
+  const zoom = COMPACT.w / W;
+  const controls = !slider
+    ? ""
+    : compact
+      ? `<g transform="translate(0 ${plot - 38})"><text x="${pad}" y="4" font-size="11" fill="${theme.muted}">Speed</text><text x="132" y="4" text-anchor="end" font-size="11" font-weight="bold" word-spacing="-.12em">${speed}×</text>${rail(sliderX(-9) * zoom, sliderX(9) * zoom)}${knob(sliderX(c.scale) * zoom)}</g>`
+      : `<g transform="translate(0 ${plot - 38})"><text x="${PAD}" y="4" font-size="12" fill="${theme.muted}">Playback speed</text>${backdrop ? "" : `<text x="${PAD + PLATE}" y="4" text-anchor="end" font-size="12" font-weight="bold" word-spacing="-.12em">${grouped(speed)}×</text>`}${rail(sliderX(-9), sliderX(9))}${[-9, -6, -3, 0, 3, 6, 9].map((n) => `<path d="M${sliderX(n)} -4V4" stroke="${theme.line}" stroke-width="2" stroke-linecap="round"/><text x="${sliderX(n)}" y="21" font-size="10" text-anchor="middle" fill="${theme.muted}">${n ? `10<tspan dy="-4" font-size="7">${n < 0 ? "−" + -n : n}</tspan><tspan dy="4">×</tspan>` : "1×"}</text>`).join("")}${knob(sliderX(c.scale))}</g>`;
+  const title = compact
+    ? `<text x="${pad}" y="31" font-weight="bold" word-spacing="-.12em" font-size="${fit(c.title.slice(0, 44), width - 2 * pad, 17)}">${clip(c.title, 44)}</text>`
+    : `<text x="${PAD}" y="45" font-weight="bold" word-spacing="-.12em" font-size="${fit(c.title, W - 2 * PAD, 22)}">${escape(c.title)}</text>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${h}" viewBox="0 0 ${width} ${h}" font-family="${fontFamily}" fill="${theme.text}"><title>${escape(c.title)}</title>${spriteDefs}<rect width="100%" height="100%" fill="${theme.bg}"/>${title}${rows}${controls}${footer}${mark}</svg>`;
 }

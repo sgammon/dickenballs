@@ -1,4 +1,4 @@
-import { chartSvg, height, plotHeight, shortNumber } from "./chart.mjs";
+import { chartSvg, sliderOverlay, shortNumber } from "./chart.mjs";
 
 const config = document.querySelector("#chart-settings");
 if (config) {
@@ -16,11 +16,7 @@ if (config) {
       null,
       { compact: query.matches },
     );
-    control.style.top =
-      100 *
-        ((plotHeight(chart, query.matches) - 28) /
-          height(chart, query.matches)) +
-      "%";
+    Object.assign(control.style, sliderOverlay(chart, query.matches));
   }
   query.addEventListener("change", draw);
   control.addEventListener("input", draw);
