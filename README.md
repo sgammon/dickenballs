@@ -20,6 +20,8 @@ The preview draws the chart as SVG and moves each ball as its own layer with the
 
 A ball that would cross its track in less than two frames seems to freeze or jump, so that row is drawn as a solid streak along its track instead. The preview, the SVG, the video and the GIF all follow that rule. Rows slower than the baseline say how many times slower they are, never a fraction such as 0.1×.
 
+The social preview image, `src/og.png`, is made by `tools/og/og.mjs` from the real chart drawing and the tweet mock-up. It is deliberately loud and retro, and it marks the tweet as a mock-up twice. The script needs Comic Sans, Impact, Times New Roman and Segoe UI from a Windows fonts folder, and `tools/og/opt.py` saves the result as an RGB PNG.
+
 The header, the heading and the footer of the home page are plain HTML in `src/index.html`, so they show before the editor's script runs. The Worker fills in the brand mark, the shared footer from `server/pages.mjs` and the JSON-LD block when it serves `/`.
 
 The styles follow the rules at good-css.com: logical properties, `oklch()` color tokens, hover styles only for pointers that hover, outline focus rings, a pressed state on every control, and motion only when the visitor has not asked for less. The tokens use `light-dark()`, which needs Chrome 123, Firefox 120 or Safari 17.5.
