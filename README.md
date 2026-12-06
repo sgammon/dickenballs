@@ -4,7 +4,7 @@ A React chart editor for bouncing-ball latency comparisons inspired by Ben J. Di
 
 ## Run locally
 
-With Elide 1.6.3, Bun, and Wrangler 4 on PATH, run `wrangler dev --local`. Wrangler invokes `elide run site`, which installs the npm packages through Elide, builds the static site from `src/`, bundles the editor in `ui/` with Bun, and compiles `ui/styles.css` with the Tailwind CLI. Local Wrangler emulates the R2 bucket. To build without starting a server, run `elide run site`. Wrangler rebuilds when a file under `src`, `ui`, `client`, `renderer`, or `server` changes. Locally the Worker sees `http://dickenballs.xyz` as its own address, so links in API answers and docs point there and not at localhost.
+With Elide 1.6.4, Bun, and Wrangler 4 on PATH, run `wrangler dev --local`. Wrangler invokes `elide run site`, which installs the npm packages through Elide, builds the static site from `src/`, bundles the editor in `ui/` with Bun, and compiles `ui/styles.css` with the Tailwind CLI. Local Wrangler emulates the R2 bucket. To build without starting a server, run `elide run site`. Wrangler rebuilds when a file under `src`, `ui`, `client`, `renderer`, or `server` changes. Locally the Worker sees `http://dickenballs.xyz` as its own address, so links in API answers and docs point there and not at localhost.
 
 ## Design
 
