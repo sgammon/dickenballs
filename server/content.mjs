@@ -97,7 +97,7 @@ export const chartSchema = {
       type: "boolean",
       default: false,
       description:
-        "false gives a four-second video at one speed. true gives a six-second video that draws a speed slider and sweeps through slower and faster speeds.",
+        "false gives a four-second video at one speed. true gives a ten-second video that draws a speed slider and sweeps through slower and faster speeds. A tall chart pans down and back up under its title and slider.",
     },
     note: {
       type: "string",
@@ -183,7 +183,7 @@ export const openapi = (origin) => ({
         tags: ["Charts"],
         summary: "Create a chart",
         description:
-          "Renders the chart as a video, a GIF, a PNG and an SVG, and returns the share link with the links to each file. The same chart always returns the same link, so repeating a request is safe. Rendering takes one to six seconds.",
+          "Renders the chart as a video, a GIF, a PNG and an SVG, and returns the share link with the links to each file. The same chart always returns the same link, so repeating a request is safe. Rendering takes one to ten seconds.",
         requestBody: {
           required: true,
           content: {
@@ -379,10 +379,10 @@ Send a title and rows. Everything else has a default.
 ${curl(origin)}
 \`\`\`
 
-The response holds \`url\` (the share link to give to a person), \`video\`, \`gif\`, \`image\`, \`svg\`, and \`post\` (opens X with the link in a new post). The first row is the baseline. Rendering takes one to six seconds. Sending the same chart again returns the same link.
+The response holds \`url\` (the share link to give to a person), \`video\`, \`gif\`, \`image\`, \`svg\`, and \`post\` (opens X with the link in a new post). The first row is the baseline. Rendering takes one to ten seconds. Sending the same chart again returns the same link.
 
 - \`unit\`: \`ns\`, \`µs\`, \`ms\` or \`s\` when a smaller value is faster, \`RPS\` when a larger value is faster, or \`Custom\` with \`customUnit\` and \`direction\`.
-- \`sweep\`: \`true\` for a six-second video that sweeps the playback speed, which suits rows that differ by more than about 20×.
+- \`sweep\`: \`true\` for a ten-second video that sweeps the playback speed, which suits rows that differ by more than about 20×.
 - \`note\` and \`link\`: method notes and the address of the full results, printed under the chart.
 
 ## Read a chart
@@ -404,7 +404,7 @@ ${summary}
 
 ## Make a chart in the browser
 
-Open ${origin}/, enter a name and a number for each thing you measured, and pick a unit and a theme. Each row becomes a ball that crosses its track at that speed. **Create share link** renders the chart as a four- or six-second video. Paste the link into a post on X and the video plays under your text.
+Open ${origin}/, enter a name and a number for each thing you measured, and pick a unit and a theme. Each row becomes a ball that crosses its track at that speed. **Create share link** renders the chart as a four- or ten-second video. Paste the link into a post on X and the video plays under your text.
 
 ## Make a chart from an agent or a script
 
@@ -450,7 +450,7 @@ ${curl(origin)}
 }
 \`\`\`
 
-Give \`url\` to a person. Posted on X, it plays the video under the post. The status is 201 for a new chart and 200 when the chart already existed. A chart's id is the hash of its settings, so sending the same chart twice is safe and returns the same link. Rendering takes one to six seconds.
+Give \`url\` to a person. Posted on X, it plays the video under the post. The status is 201 for a new chart and 200 when the chart already existed. A chart's id is the hash of its settings, so sending the same chart twice is safe and returns the same link. Rendering takes one to ten seconds.
 
 ### Fields
 
@@ -459,7 +459,7 @@ Give \`url\` to a person. Posted on X, it plays the video under the post. The st
 - \`unit\`: ${Object.keys(units).map((u) => `\`${u}\``).join(", ")}. The default is \`ms\`. With a time unit a smaller value is faster. With \`RPS\` a larger value is faster. \`Custom\` needs \`customUnit\`, such as \`GB/s\`, and \`direction\`, \`higher\` or \`lower\`, for which is faster.
 - \`theme\`: ${Object.keys(themes).map((t) => `\`${t}\``).join(", ")}. The default is \`Dicken\`.
 - \`scale\`: playback speed as a power of ten, from -9 to 9. 0 is real time. Left out, the fastest row crosses about once a second.
-- \`sweep\`: \`true\` for a six-second video that sweeps through slower and faster speeds. The default is a four-second video at one speed.
+- \`sweep\`: \`true\` for a ten-second video that sweeps through slower and faster speeds. The default is a four-second video at one speed.
 - \`note\`: up to 280 characters of method notes, printed under the chart.
 - \`link\`: http or https address of the full results.
 

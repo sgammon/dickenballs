@@ -283,6 +283,10 @@ export function focusScale(seconds) {
   );
 }
 export const shortNumber = (n) => Number(n.toPrecision(3)).toString();
+// When the sweep reaches each speed, as fractions of the clip: start, slowest, held,
+// fastest, held, back to the start. The video's pan follows the same moments.
+export const sweepTimes = [0, 0.18, 0.37, 0.68, 0.85, 1];
+export const ease = (u) => u * u * (3 - 2 * u);
 export function sweepScale(c, t) {
   if (!c.sweep) return c.scale;
   // A crossing is easy to follow between a quarter of a second and three seconds. The sweep slows
@@ -296,23 +300,19 @@ export function sweepScale(c, t) {
   if (c.scale - low < 0.25) low = c.scale;
   if (high - c.scale < 0.25) high = c.scale;
   // Hold the fastest and slowest rows at legible speeds, with eased log-scale transitions.
-  const stopsInTime = [
-    [0, c.scale],
-    [0.18, low],
-    [0.37, low],
-    [0.68, high],
-    [0.85, high],
-    [1, c.scale],
-  ];
-  for (let i = 1; i < stopsInTime.length; i++) {
-    const [end, to] = stopsInTime[i],
-      [start, from] = stopsInTime[i - 1];
+  return along([c.scale, low, low, high, high, c.scale], t);
+}
+// A value at time t, eased between the values given for each of `sweepTimes`.
+export function along(values, t) {
+  for (let i = 1; i < sweepTimes.length; i++) {
+    const end = sweepTimes[i],
+      start = sweepTimes[i - 1];
     if (t <= end) {
       const u = (t - start) / (end - start);
-      return from + (to - from) * u * u * (3 - 2 * u);
+      return values[i - 1] + (values[i] - values[i - 1]) * ease(u);
     }
   }
-  return c.scale;
+  return values.at(-1);
 }
 
 // Group the integer digits of a plain decimal: 10000000 becomes 10,000,000.

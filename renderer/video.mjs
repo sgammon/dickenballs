@@ -8,7 +8,10 @@ import {
   chartSvg,
   crossing,
   height,
+  headHeight,
   knobShape,
+  plotHeight,
+  along,
   markerX,
   markerShape,
   rowCenter,
@@ -100,10 +103,43 @@ export const videoFps = 60;
 const quantizer = (h) => (h > 1200 ? 12 : 10),
   encoderSpeed = 10,
   skipError = 1;
-export const videoHeight = (c) =>
+// The whole drawing, with the watermark under it.
+const fullHeight = (c) =>
   height(c) -
   (c.sweep === false ? sliderHeight : 0) +
   (c.sweep !== undefined ? 20 : 0);
+// A sweep video taller than 4:5 is shown through a 4:5 frame that pans over the rows.
+// The title and the speed slider stay pinned, so a change of speed is always in view.
+const panHeight = 956;
+const pans = (c) => !!c.sweep && fullHeight(c) > panHeight;
+export const videoHeight = (c) => (pans(c) ? panHeight : fullHeight(c));
+export const clipSeconds = (c) => (c.sweep ? 10 : 4);
+// How far down the rows are panned through the clip, from 0 to 1. While the sweep holds
+// a slow speed, the frame centers the fastest row, the one that slow speed is for. While
+// it holds a fast speed, it centers the slowest row. Between them it glides over the
+// other rows. A chart whose rows are not in order of speed, or whose speed never moves,
+// glides to the bottom and back instead. Either way the clip starts and ends at the top.
+const smoother = (u) => u * u * u * (u * (u * 6 - 15) + 10);
+function panPath(chart, top, view, travel) {
+  const times = chart.rows.map((r) => crossing(chart, r));
+  const at = (i) =>
+    Math.min(1, Math.max(0, (rowCenter(chart, i) - top - view / 2) / travel));
+  const fast = at(times.indexOf(Math.min(...times))),
+    slow = at(times.indexOf(Math.max(...times)));
+  const sweeps =
+    sweepScale(chart, 0.27) !== chart.scale ||
+    sweepScale(chart, 0.76) !== chart.scale;
+  if (sweeps && Math.min(fast, slow) === 0 && Math.max(fast, slow) === 1)
+    return (t) => along([0, fast, fast, slow, slow, 0], t);
+  return (t) =>
+    t < 0.1 || t > 0.9
+      ? 0
+      : t < 0.45
+        ? smoother((t - 0.1) / 0.35)
+        : t <= 0.55
+          ? 1
+          : smoother((0.9 - t) / 0.35);
+}
 // Everything a clip needs before the first frame: the still background and the marker sprites.
 async function stage(chart) {
   await (ready ??= initWasm(rasterModule));
@@ -132,12 +168,12 @@ async function stage(chart) {
     );
     return Array(subpixels).fill(one);
   });
-  return { background, icons, knob, streak, h: videoHeight(chart) };
+  return { background, icons, knob, streak, h: fullHeight(chart) };
 }
 
 // Step the markers through one clip. Each frame gets the sprites to draw and where.
 function play(chart, { icons, knob, streak }, fps, each) {
-  const count = fps * (chart.sweep ? 6 : 4);
+  const count = fps * clipSeconds(chart);
   const phases = chart.rows.map(() => 0);
   for (let i = 0; i < count; i++) {
     const t = i / (count - 1);
@@ -159,7 +195,7 @@ function play(chart, { icons, knob, streak }, fps, each) {
       return [icons[j], markerX(phases[j]), rowCenter(chart, j), spriteSize];
     });
     if (knob) marks.push([knob, sliderX(scale), sliderY(chart), 24]);
-    each(marks);
+    each(marks, t);
   }
 }
 
@@ -169,13 +205,33 @@ export async function render(chart) {
   const poster = raster(chartSvg(chart, 0.37), true, true);
   const codec = new WebAssembly.Instance(encoderModule, {}).exports;
   codec._initialize();
-  const input = codec.begin(764, h, videoFps, skipError);
+  const out = videoHeight(chart);
+  const input = codec.begin(764, out, videoFps, skipError);
   if (!input) throw Error("Could not initialize chart encoder");
-  play(chart, set, videoFps, (marks) => {
-    const frame = new Uint8Array(codec.memory.buffer, input, background.length);
-    frame.set(background);
-    for (const [sprite, x, y] of marks) paint(frame, sprite, x, y);
-    if (codec.encode(videoFps, quantizer(h), encoderSpeed))
+  const row = 764 * 4;
+  // When the frame pans, each picture is drawn whole, then cut into the frame: the title
+  // band, a window onto the rows, and the slider band with the watermark.
+  const top = headHeight(),
+    bottom = h - (plotHeight(chart) - sliderHeight),
+    view = out - top - bottom,
+    travel = h - top - bottom - view;
+  const canvas = pans(chart) ? new Uint8Array(background.length) : null;
+  const panAt = canvas && panPath(chart, top, view, travel);
+  play(chart, set, videoFps, (marks, t) => {
+    const frame = new Uint8Array(codec.memory.buffer, input, row * out);
+    const draw = canvas ?? frame;
+    draw.set(background);
+    for (const [sprite, x, y] of marks) paint(draw, sprite, x, y);
+    if (canvas) {
+      const from = top + Math.round(travel * panAt(t));
+      frame.set(canvas.subarray(0, row * top));
+      frame.set(
+        canvas.subarray(row * from, row * (from + view)),
+        row * top,
+      );
+      frame.set(canvas.subarray(row * (h - bottom)), row * (out - bottom));
+    }
+    if (codec.encode(videoFps, quantizer(out), encoderSpeed))
       throw Error("Chart frame encoding failed");
   });
   const size = codec.finish();

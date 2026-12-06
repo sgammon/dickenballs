@@ -191,13 +191,13 @@ export function faults(c) {
 }
 
 // Raise this after changing how a chart is drawn, so stored media is rendered again.
-const layout = 5;
+const layout = 6;
 
 export function needsVideoUpdate({ chart, fps, sweepVersion, layoutVersion }) {
   return (
     layoutVersion !== layout ||
     fps !== videoFps ||
-    (chart.sweep && sweepVersion !== 3)
+    (chart.sweep && sweepVersion !== 4)
   );
 }
 
@@ -213,7 +213,7 @@ export async function storeVideo(bucket, id, chart) {
       chart,
       ext: "mp4",
       fps: videoFps,
-      sweepVersion: 3,
+      sweepVersion: 4,
       layoutVersion: layout,
     }),
   );

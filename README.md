@@ -28,7 +28,9 @@ Every chart theme shares one layout in `src/chart.mjs`. A theme is a palette. Af
 
 ## Share a chart
 
-Use the slider in the graphic to adjust playback. Select **Include playback slider and sweep the speed in the video** for a six-second clip that visits slower and faster settings and returns to the chosen speed. A crossing is easy to follow between a quarter of a second and three seconds, so the sweep slows down only as far as the fastest row needs and speeds up only as far as the slowest row needs. Changes of less than a quarter of a decade are skipped, so a chart whose rows are all easy to follow keeps one speed. The unchecked option produces a four-second clip at the chosen speed.
+Use the slider in the graphic to adjust playback. Select **Include playback slider and sweep the speed in the video** for a ten-second clip that visits slower and faster settings and returns to the chosen speed. A crossing is easy to follow between a quarter of a second and three seconds, so the sweep slows down only as far as the fastest row needs and speeds up only as far as the slowest row needs. Changes of less than a quarter of a decade are skipped, so a chart whose rows are all easy to follow keeps one speed. The unchecked option produces a four-second clip at the chosen speed.
+
+A sweep video taller than 764×956 (4:5) is shown through a frame of that size that pans over the rows, with the title and the speed slider pinned at the top and bottom, as in the editor's preview. The pan follows the sweep: while the speed is slow it centers the fastest row, and while it is fast it centers the slowest row, gliding over the rows between. When the rows are not in order of speed, or the speed does not change, it glides to the bottom and back. The GIF keeps the whole chart in view and does not pan, since a moving picture would make every GIF frame a full one.
 
 **Post on X** opens a new tab during the click, sends the chart JSON to the Worker, and moves the tab to X's composer with the share link and the chart title filled in. If the browser blocks the tab, the link is shown with a **Post on X** button. **Get the link** does the same without opening X.
 
@@ -36,7 +38,7 @@ The Worker gets the chart JSON. It rasterizes the static chart once with resvg, 
 
 Under `/c/<chart hash>`, the HTML page includes social metadata. Append `/chart.svg`, `/card.png`, `/video.mp4`, `/chart.gif`, or `/player` for the corresponding export. The share page and the editor offer all four files in one download control, defined in `ui/lib/downloads.mjs`. Before a chart is shared, the editor draws the SVG itself, and the MP4, GIF and PNG buttons publish the chart first, then download the file.
 
-The GIF is rendered the first time it is requested and then kept in R2. `renderer/gif.mjs` writes it at 25 frames per second with one palette of up to 255 colors, and after the first frame each frame holds only the pixels that changed. A three-row chart is about 0.3 MB and the tallest chart about 2.6 MB.
+The GIF is rendered the first time it is requested and then kept in R2. `renderer/gif.mjs` writes it at 25 frames per second with one palette of up to 255 colors, and after the first frame each frame holds only the pixels that changed. With the ten-second sweep, the 14-row "Numbers every engineer should know" example is about 1 MB and a 32-row chart about 2 MB.
 
 The small encoder binary is checked in. Rebuild it with `sh renderer/rebuild.sh` using Zig 0.15.2. The script pins the upstream library revisions.
 
@@ -49,7 +51,7 @@ The chart is flat color with small moving markers, so the encoder is tuned to ke
 - Skip error 1. minih264 normally leaves a block untouched when it differs only slightly from the previous frame, which left faint trails behind the markers.
 - Markers are drawn at quarter-pixel positions, so slow rows glide instead of stepping.
 
-`renderer/encoder.c` also rounds coefficients to nearest and averages each 2×2 block for chroma. A three-row chart with the sweep is about 0.7 MB. The tallest chart, 32 rows with the sweep, is about 8.5 MB and takes about six seconds of CPU. The encoder stops at 16 MB.
+`renderer/encoder.c` also rounds coefficients to nearest and averages each 2×2 block for chroma. A 32-row chart with the sweep, panned, is about 6.3 MB and took about five seconds to publish locally. The 14-row "Numbers every engineer should know" example is about 3 MB. The encoder stops at 16 MB.
 
 The video is H.264 only. X player cards and every current browser play it, and a `<video>` request does not say which codecs the browser supports, so the Worker cannot choose a format from the `Accept` header. Another format would need a second file and a `<source>` element on the player page.
 

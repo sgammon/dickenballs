@@ -890,7 +890,7 @@ function App() {
                   </h2>
                   <p className="mbs-3 max-w-[60ch] text-muted-foreground">
                     <strong className="text-foreground">Post on X</strong>{" "}
-                    renders your chart as a {c.sweep ? "six" : "four"}-second
+                    renders your chart as a {c.sweep ? "ten" : "four"}-second
                     video, then opens a new post with the link already in it. X
                     plays the video under your text, like the preview above.
                   </p>
