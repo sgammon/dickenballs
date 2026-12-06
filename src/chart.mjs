@@ -229,6 +229,9 @@ export const plotHeight = (c, compact = false) =>
     ? COMPACT.head + COMPACT.pitch * c.rows.length + 8
     : HEAD + rowPitch(c) * c.rows.length + 10) +
   (c.sweep !== undefined ? SLIDER : 0);
+export const width = (compact = false) => (compact ? COMPACT.w : W);
+// The title band above the rows, in drawing units.
+export const headHeight = (compact = false) => (compact ? COMPACT.head : HEAD);
 export const height = (c, compact = false) =>
   plotHeight(c, compact) + footerHeight(c, compact);
 export const sliderHeight = SLIDER;
@@ -241,9 +244,30 @@ export const sliderOverlay = (c, compact = false) => ({
   width: `calc(${(100 * (sliderX(9) - sliderX(-9))) / W}% + 16px)`,
 });
 export const rowCenter = (c, i) => HEAD + (i + 0.5) * rowPitch(c);
+// Where each row's ball runs, in drawing units: the editor animates balls over the drawing.
+export const ballTracks = (c, compact = false) =>
+  c.rows.map((r, i) =>
+    compact
+      ? {
+          from: COMPACT.pad + 2 + COMPACT.radius,
+          to: COMPACT.w - COMPACT.pad - 2 - COMPACT.radius,
+          y: COMPACT.head + i * COMPACT.pitch + 58,
+          radius: COMPACT.radius,
+        }
+      : { from: TRAVEL[0], to: TRAVEL[1], y: rowCenter(c, i), radius: RADIUS },
+  );
 export const markerX = (phase) =>
   TRAVEL[0] + (TRAVEL[1] - TRAVEL[0]) * (1 - Math.abs(2 * phase - 1));
 export const spriteSize = 72;
+// A ball that crosses its track in under two frames would seem to freeze or jump.
+// It is drawn as a streak along the whole track instead.
+export const streaks = (seconds, fps = 60) => seconds < 2 / fps;
+export const travelLength = TRAVEL[1] - TRAVEL[0];
+export const travelCenter = (TRAVEL[0] + TRAVEL[1]) / 2;
+export function streakShape(length, radius = RADIUS) {
+  const h = radius;
+  return `<rect x="${-length / 2 - radius}" y="${-h / 2}" width="${length + 2 * radius}" height="${h}" rx="${h / 2}" stroke="#000" stroke-opacity=".16" stroke-width=".8"/>`;
+}
 export function markerShape(r, radius = RADIUS) {
   return `<g transform="scale(${radius / 9})" stroke="#000" stroke-opacity=".16" stroke-width=".4" stroke-linejoin="round" filter="url(#ball-shadow)">${shapes[r.shape]}</g>`;
 }
@@ -261,9 +285,16 @@ export function focusScale(seconds) {
 export const shortNumber = (n) => Number(n.toPrecision(3)).toString();
 export function sweepScale(c, t) {
   if (!c.sweep) return c.scale;
-  const stops = c.rows.map((r) => focusScale(crossing(c, r)));
-  const low = Math.min(...stops),
-    high = Math.max(...stops);
+  // A crossing is easy to follow between a quarter of a second and three seconds. The sweep slows
+  // down only as far as the fastest row needs and speeds up only as far as the slowest
+  // row needs. When every row is already easy to follow, the speed holds still.
+  const times = c.rows.map((r) => crossing(c, r));
+  const clamp = (s) => Math.min(9, Math.max(-9, s));
+  let low = clamp(Math.min(c.scale, Math.log10(Math.min(...times) / 0.25))),
+    high = clamp(Math.max(c.scale, Math.log10(Math.max(...times) / 3)));
+  // A change of less than a quarter of a decade is not worth the motion.
+  if (c.scale - low < 0.25) low = c.scale;
+  if (high - c.scale < 0.25) high = c.scale;
   // Hold the fastest and slowest rows at legible speeds, with eased log-scale transitions.
   const stopsInTime = [
     [0, c.scale],
@@ -309,6 +340,8 @@ export function chartSvg(
     backdrop = false,
     compact = false,
     watermark = false,
+    // The editor moves the balls itself: no SMIL, and each ball says how it moves.
+    live = false,
   } = {},
 ) {
   const theme = themes[c.theme ?? "Studio"];
@@ -322,16 +355,25 @@ export function chartSvg(
       const ratio = higherWins(c)
         ? amount(r) / amount(c.rows[0])
         : amount(c.rows[0]) / amount(r);
+      // A row slower than the baseline says how many times slower, never "0.1×".
+      const times = (n) => grouped(Number(n.toPrecision(3))) + "×";
       const speed =
         i === 0
           ? "Baseline"
-          : grouped(Number(ratio.toPrecision(3))) + "× performance";
+          : ratio < 1
+            ? times(1 / ratio) + " slower"
+            : times(ratio) + " performance";
       const tone = ratio > 1 ? theme.win : theme.muted;
       const value = `${grouped(amount(r))} ${unit}`;
+      const fill = colors[i % colors.length];
       const ball = (from, to, radius) =>
         backdrop
           ? ""
-          : `<g fill="${colors[i % colors.length]}" transform="translate(${from + (to - from) * (1 - Math.abs(2 * phase - 1))} 0)">${time === null ? `<animateTransform attributeName="transform" type="translate" values="${from} 0;${to} 0;${from} 0" dur="${period}s" repeatCount="indefinite"/>` : ""}${markerShape(r, radius)}</g>`;
+          : streaks(period / 2)
+            ? `<g fill="${fill}" transform="translate(${(from + to) / 2} 0)">${streakShape(to - from, radius)}</g>`
+            : live
+              ? ""
+              : `<g fill="${fill}" transform="translate(${from + (to - from) * (1 - Math.abs(2 * phase - 1))} 0)">${time === null ? `<animateTransform attributeName="transform" type="translate" values="${from} 0;${to} 0;${from} 0" dur="${period}s" repeatCount="indefinite"/>` : ""}${markerShape(r, radius)}</g>`;
       const track = (from, to, wall) =>
         `<path d="M${from} 0H${to}" stroke="${theme.line}" stroke-width="2"/><path d="M${from} ${-wall}V${wall}M${to} ${-wall}V${wall}" stroke="${theme.line}" stroke-width="2" stroke-linecap="round"/>`;
       if (compact) {
@@ -357,7 +399,12 @@ export function chartSvg(
   const mark = watermark
     ? `<text x="${W - PAD}" y="${h - 9}" text-anchor="end" font-size="11" fill="${theme.muted}">dickenballs.xyz</text>`
     : "";
-  const speed = shortNumber(10 ** c.scale);
+  // Plain below ten thousand times either way, then as a power of ten, like the ticks.
+  const power = Number(c.scale.toFixed(1));
+  const speed =
+    Math.abs(c.scale) < 4
+      ? grouped(shortNumber(10 ** c.scale)) + "×"
+      : `10<tspan dy="-4" font-size="8">${power < 0 ? "−" + -power : power}</tspan><tspan dy="4">×</tspan>`;
   const knob = (x) =>
     backdrop ? "" : `<g transform="translate(${x} 0)">${knobShape(theme)}</g>`;
   const rail = (from, to) =>
@@ -366,8 +413,8 @@ export function chartSvg(
   const controls = !slider
     ? ""
     : compact
-      ? `<g transform="translate(0 ${plot - 38})"><text x="${pad}" y="4" font-size="11" fill="${theme.muted}">Speed</text><text x="132" y="4" text-anchor="end" font-size="11" font-weight="bold" word-spacing="-.12em">${speed}×</text>${rail(sliderX(-9) * zoom, sliderX(9) * zoom)}${knob(sliderX(c.scale) * zoom)}</g>`
-      : `<g transform="translate(0 ${plot - 38})"><text x="${PAD}" y="4" font-size="12" fill="${theme.muted}">Playback speed</text>${backdrop ? "" : `<text x="${PAD + PLATE}" y="4" text-anchor="end" font-size="12" font-weight="bold" word-spacing="-.12em">${grouped(speed)}×</text>`}${rail(sliderX(-9), sliderX(9))}${[-9, -6, -3, 0, 3, 6, 9].map((n) => `<path d="M${sliderX(n)} -4V4" stroke="${theme.line}" stroke-width="2" stroke-linecap="round"/><text x="${sliderX(n)}" y="21" font-size="10" text-anchor="middle" fill="${theme.muted}">${n ? `10<tspan dy="-4" font-size="7">${n < 0 ? "−" + -n : n}</tspan><tspan dy="4">×</tspan>` : "1×"}</text>`).join("")}${knob(sliderX(c.scale))}</g>`;
+      ? `<g transform="translate(0 ${plot - 38})"><text x="${pad}" y="4" font-size="11" fill="${theme.muted}">Speed</text><text x="132" y="4" text-anchor="end" font-size="11" font-weight="bold" word-spacing="-.12em">${speed}</text>${rail(sliderX(-9) * zoom, sliderX(9) * zoom)}${knob(sliderX(c.scale) * zoom)}</g>`
+      : `<g transform="translate(0 ${plot - 38})"><text x="${PAD}" y="4" font-size="12" fill="${theme.muted}">Playback speed</text>${backdrop ? "" : `<text x="${PAD + PLATE}" y="4" text-anchor="end" font-size="12" font-weight="bold" word-spacing="-.12em">${speed}</text>`}${rail(sliderX(-9), sliderX(9))}${[-9, -6, -3, 0, 3, 6, 9].map((n) => `<path d="M${sliderX(n)} -4V4" stroke="${theme.line}" stroke-width="2" stroke-linecap="round"/><text x="${sliderX(n)}" y="21" font-size="10" text-anchor="middle" fill="${theme.muted}">${n ? `10<tspan dy="-4" font-size="7">${n < 0 ? "−" + -n : n}</tspan><tspan dy="4">×</tspan>` : "1×"}</text>`).join("")}${knob(sliderX(c.scale))}</g>`;
   const title = compact
     ? `<text x="${pad}" y="31" font-weight="bold" word-spacing="-.12em" font-size="${fit(c.title.slice(0, 44), width - 2 * pad, 17)}">${clip(c.title, 44)}</text>`
     : `<text x="${PAD}" y="45" font-weight="bold" word-spacing="-.12em" font-size="${fit(c.title, W - 2 * PAD, 22)}">${escape(c.title)}</text>`;

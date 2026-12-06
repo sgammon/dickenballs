@@ -1,4 +1,5 @@
 import { themes, units, shapes, seed } from "../src/chart.mjs";
+import { examples } from "../src/examples.mjs";
 import { apiVersion, limits } from "./api.mjs";
 
 export const site = "https://dickenballs.xyz";
@@ -587,6 +588,7 @@ export const sitemap = (origin) =>
     "/docs",
     "/about",
     "/privacy",
+    ...examples.map((e) => "/t/" + e.slug),
   ]
     .map(
       (path) =>

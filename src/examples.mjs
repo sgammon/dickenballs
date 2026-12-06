@@ -1,6 +1,8 @@
 // One crossing represents one completed operation.
+// Each example opens at /t/<slug>. Those links get shared, so never change a slug.
 export const examples = [
   {
+    slug: "disk-seek-vs-memory",
     title: "Disk seek vs. memory reference",
     unit: "ns",
     scale: -6,
@@ -12,6 +14,7 @@ export const examples = [
     ],
   },
   {
+    slug: "aws-az-round-trips",
     title: "AWS availability-zone round trips",
     unit: "ms",
     scale: -3,
@@ -24,6 +27,7 @@ export const examples = [
     ],
   },
   {
+    slug: "numbers-every-engineer-should-know",
     title: "Numbers every engineer should know",
     unit: "ns",
     // Slowed until a main memory reference takes one second.
@@ -51,3 +55,6 @@ export const examples = [
     ],
   },
 ];
+
+export const exampleAt = (path) =>
+  examples.find((e) => path === "/t/" + e.slug);

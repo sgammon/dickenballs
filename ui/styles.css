@@ -174,13 +174,48 @@
   .graphic {
     position: relative;
   }
+  /*
+   * A tall chart keeps its size and the frame pans over it, so its text stays readable and
+   * the share buttons under it stay in view.
+   */
+  .graphic-frame {
+    max-block-size: 70dvh;
+    overflow: clip;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  /* A pinned band: a window onto one strip of the drawing, laid over the frame. */
+  .graphic-band {
+    position: absolute;
+    z-index: 1;
+    inset-inline: 0;
+    overflow: clip;
+    will-change: transform;
+  }
+  .graphic-band > div {
+    position: absolute;
+    inset-inline: 0;
+  }
+  .graphic-band svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  /* Each ball is its own compositor layer over the drawing. */
+  .graphic .ball-layer {
+    position: absolute;
+    width: auto;
+    overflow: visible;
+    pointer-events: none;
+    will-change: transform;
+  }
   .graphic svg,
   .graphic img {
     display: block;
     width: 100%;
     height: auto;
   }
-  .graphic input[type="range"] {
+  :is(.graphic, .graphic-band) input[type="range"] {
     position: absolute;
     height: 36px;
     margin: 0;
@@ -191,20 +226,20 @@
     cursor: pointer;
     transform: translateY(-50%);
   }
-  .graphic input[type="range"]:disabled {
+  :is(.graphic, .graphic-band) input[type="range"]:disabled {
     cursor: default;
   }
-  .graphic input[type="range"]::-webkit-slider-thumb {
+  :is(.graphic, .graphic-band) input[type="range"]::-webkit-slider-thumb {
     appearance: none;
     width: 16px;
     height: 36px;
   }
-  .graphic input[type="range"]::-moz-range-thumb {
+  :is(.graphic, .graphic-band) input[type="range"]::-moz-range-thumb {
     width: 16px;
     height: 36px;
     border: 0;
   }
-  .graphic:has(input:focus-visible) {
+  :is(.graphic, .graphic-band):has(input:focus-visible) {
     outline: 2px solid var(--ring);
     outline-offset: -2px;
   }

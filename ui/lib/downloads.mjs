@@ -7,7 +7,7 @@ export const formats = [
   { label: "SVG", file: "chart.svg", name: "Download the SVG drawing" },
 ];
 export const groupClass =
-  "inline-flex items-stretch overflow-clip rounded-md border border-input bg-background text-sm";
+  "inline-flex items-stretch overflow-clip rounded-md border border-input bg-background text-sm select-none";
 export const labelClass =
   "flex items-center gap-2 ps-4 pe-3 text-muted-foreground [&_svg]:size-4 [&_svg]:shrink-0";
 export const formatClass =

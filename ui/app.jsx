@@ -30,6 +30,16 @@ import {
   units,
   changeUnit,
   sliderOverlay,
+  sliderHeight,
+  width,
+  height,
+  headHeight,
+  plotHeight,
+  sliderY,
+  ballTracks,
+  markerShape,
+  spriteDefs,
+  streaks,
   validLink,
   unitLabel,
   higherWins,
@@ -39,7 +49,7 @@ import {
   focusScale,
   shortNumber,
 } from "../src/chart.mjs";
-import { examples } from "../src/examples.mjs";
+import { examples, exampleAt } from "../src/examples.mjs";
 import {
   formats,
   formatClass,
@@ -87,6 +97,202 @@ const Preview = React.memo(
     );
   }),
 );
+
+// The balls over the preview. Each is its own layer, moved by a transform animation the
+// browser runs on the compositor, so it holds the display's frame rate even while the
+// page is busy redrawing. Changing the speed changes the playback rate, and a ball keeps
+// its place in its round trip.
+function Balls({ c, compact, paused }) {
+  const w = width(compact),
+    h = height(c, compact);
+  const tracks = ballTracks(c, compact);
+  const { colors } = themes[c.theme];
+  const nodes = useRef([]);
+  const running = useRef([]);
+  // Seconds for one round trip at 1×; the speed slider scales them by 10^scale.
+  const trips = c.rows.map((r) => 2 * crossing(c, r));
+  // Every animation lasts one second. Its playback rate carries the row's speed, so a
+  // nanosecond row never hands the browser a nanosecond duration.
+  const shape = JSON.stringify([w, c.rows.length, tracks[0]?.from]);
+  useEffect(() => {
+    running.current = nodes.current.map((node, i) => {
+      if (!node) return null;
+      const t = tracks[i];
+      // A translate in percent is relative to the ball's own box.
+      const travel = ((t.to - t.from) / (2 * t.radius * 1.6)) * 100;
+      const old = running.current[i];
+      const at = old ? (old.currentTime ?? 0) % 1000 : 0;
+      old?.cancel();
+      const animation = node.animate(
+        [
+          { transform: "translateX(0)" },
+          { transform: `translateX(${travel}%)` },
+          { transform: "translateX(0)" },
+        ],
+        { duration: 1000, iterations: Infinity },
+      );
+      animation.currentTime = at;
+      return animation;
+    });
+    return () => running.current.forEach((a) => a?.pause());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shape]);
+  useEffect(() => {
+    running.current.forEach((a, i) => {
+      if (!a) return;
+      const fast = streaks(trips[i] / 2 / 10 ** c.scale);
+      a.updatePlaybackRate(10 ** c.scale / trips[i]);
+      if (paused || fast) a.pause();
+      else a.play();
+    });
+  });
+  return tracks.map((t, i) => {
+    const size = 2 * t.radius * 1.6;
+    const fast = streaks(trips[i] / 2 / 10 ** c.scale);
+    return (
+      <svg
+        key={i}
+        ref={(n) => (nodes.current[i] = n)}
+        aria-hidden="true"
+        className="ball-layer"
+        viewBox={`${-size / 2} ${-size / 2} ${size} ${size}`}
+        style={{
+          left: (100 * (t.from - size / 2)) / w + "%",
+          top: (100 * (t.y - size / 2)) / h + "%",
+          width: (100 * size) / w + "%",
+          visibility: fast ? "hidden" : undefined,
+        }}
+        fill={colors[i % colors.length]}
+        dangerouslySetInnerHTML={{
+          __html: spriteDefs + markerShape(c.rows[i], t.radius),
+        }}
+      />
+    );
+  });
+}
+
+// A band of the drawing pinned over the frame: `from` and `to` in drawing units.
+function Band({ svg, w, h, from, to, edge, children }) {
+  return (
+    <div
+      className="graphic-band"
+      style={{ [edge]: 0, aspectRatio: `${w} / ${to - from}` }}
+    >
+      <div
+        aria-hidden="true"
+        style={{ top: (-100 * from) / (to - from) + "%" }}
+        dangerouslySetInnerHTML={{ __html: svg }}
+      />
+      {children}
+    </div>
+  );
+}
+
+// A chart taller than the frame pans down and back up while it plays, slowly enough to
+// read each row. Paused, the frame scrolls by hand instead. The title and the speed
+// slider stay pinned at the top and bottom, so a change of speed is always in view.
+function Pan({ paused, svg, c, compact, slider, children }) {
+  const w = width(compact),
+    h = height(c, compact),
+    head = headHeight(compact),
+    foot = plotHeight(c, compact) - sliderHeight;
+  const [tall, setTall] = useState(false);
+  // Beside the editor, the frame takes the height the rest of the column leaves free,
+  // but never less than 28rem, so the column never scrolls on its own.
+  const [room, setRoom] = useState(null);
+  useEffect(() => {
+    const column = frame.current.closest("[data-column]");
+    const wide = matchMedia("(min-width:1100px)");
+    const fit = () => {
+      if (!wide.matches) {
+        column.style.insetBlockStart = "";
+        return setRoom(null);
+      }
+      const rest = column.offsetHeight - frame.current.offsetHeight;
+      setRoom(Math.max(448, innerHeight - 48 - rest));
+      // A column taller than the window sticks by its bottom edge instead, so its
+      // buttons can always be reached.
+      column.style.insetBlockStart =
+        Math.min(24, innerHeight - column.offsetHeight - 24) + "px";
+    };
+    const watch = new ResizeObserver(fit);
+    watch.observe(column);
+    addEventListener("resize", fit);
+    wide.addEventListener("change", fit);
+    return () => {
+      watch.disconnect();
+      removeEventListener("resize", fit);
+      wide.removeEventListener("change", fit);
+    };
+  }, []);
+  const frame = useRef(null),
+    inner = useRef(null);
+  useEffect(() => {
+    const outer = frame.current,
+      content = inner.current;
+    let animation;
+    if (paused) {
+      const watch = new ResizeObserver(() =>
+        setTall(content.offsetHeight - outer.clientHeight >= 4),
+      );
+      watch.observe(outer);
+      watch.observe(content);
+      return () => watch.disconnect();
+    }
+    const start = () => {
+      animation?.cancel();
+      outer.scrollTop = 0;
+      const distance = content.offsetHeight - outer.clientHeight;
+      setTall(distance >= 4);
+      if (distance < 4) return;
+      // 40 CSS pixels a second, with a two-second rest at each end.
+      const move = (distance / 40) * 1000,
+        rest = 2000,
+        total = 2 * (move + rest);
+      animation = content.animate(
+        [
+          { transform: "translateY(0)", offset: 0 },
+          { transform: "translateY(0)", offset: rest / total, easing: "ease-in-out" },
+          { transform: `translateY(${-distance}px)`, offset: (rest + move) / total },
+          { transform: `translateY(${-distance}px)`, offset: (2 * rest + move) / total, easing: "ease-in-out" },
+          { transform: "translateY(0)", offset: 1 },
+        ],
+        { duration: total, iterations: Infinity },
+      );
+    };
+    const watch = new ResizeObserver(start);
+    watch.observe(outer);
+    watch.observe(content);
+    return () => {
+      watch.disconnect();
+      animation?.cancel();
+    };
+  }, [paused]);
+  // The speed slider's input sits in the bottom band when the bands show.
+  const band = (100 * (sliderY(c, compact) - foot)) / (h - foot) + "%";
+  return (
+    <div className="relative">
+      <div
+        ref={frame}
+        className={cn("graphic-frame", paused && "overflow-y-auto")}
+        style={room ? { maxBlockSize: room } : undefined}
+      >
+        <div ref={inner} className="graphic will-change-transform">
+          {children}
+          {!tall && slider()}
+        </div>
+      </div>
+      {tall && (
+        <>
+          <Band svg={svg} w={w} h={h} from={0} to={head} edge="top" />
+          <Band svg={svg} w={w} h={h} from={foot} to={h} edge="bottom">
+            {slider(band)}
+          </Band>
+        </>
+      )}
+    </div>
+  );
+}
 
 // A row's marker, drawn the way the chart draws it.
 function Marker({ shape, color, className }) {
@@ -359,7 +565,7 @@ function ShareResult({ result }) {
       >
         <span className={labelClass}>
           <Download />
-          Download
+          <span className="max-sm:sr-only">Download</span>
         </span>
         {formats.map((f) => (
           <a
@@ -417,7 +623,8 @@ function Tweet({ author, text, background, control, children }) {
     year: "numeric",
   });
   return (
-    <div className="tweet p-4">
+    // The mock-up's name, handle, text and time are decoration, so a drag does not select them.
+    <div className="tweet p-4 select-none">
       <div className="flex items-center gap-3">
         <img
           src={author.avatar}
@@ -464,30 +671,60 @@ function Tweet({ author, text, background, control, children }) {
   );
 }
 
+// An example as editor settings, keeping the marker shape already chosen.
+const fromExample = (example, shape) => ({
+  title: example.title,
+  unit: example.unit,
+  scale: example.scale,
+  rows: example.rows.map(([name, value]) => ({ name, value, shape })),
+});
+const randomLine = (example) =>
+  Math.floor(
+    Math.random() * (authors[example.author] ?? authors.ben).lines.length,
+  );
+// Opened at /t/<slug>, the editor starts from that example.
+const opened = exampleAt(location.pathname);
+
 function App() {
-  const [c, set] = useState(seed),
+  const [c, set] = useState(() =>
+      opened ? { ...seed, ...fromExample(opened, seed.rows[0].shape) } : seed,
+    ),
     [paused, pause] = useState(
       () => matchMedia("(prefers-reduced-motion: reduce)").matches,
     ),
     [busy, working] = useState(false),
     [result, report] = useState(null);
   const [individualShapes, setIndividualShapes] = useState(false);
-  const [source, setSource] = useState(null);
+  const [source, setSource] = useState(opened ?? null);
   // A line is picked when an example is loaded and kept until the next one.
-  const [line, setLine] = useState(0);
+  const [line, setLine] = useState(() => (opened ? randomLine(opened) : 0));
   const author = authors[source?.author] ?? authors.ben;
   const theme = themes[c.theme];
   const { colors } = theme;
   const ok = valid(c);
+  // The address shows the example while it is loaded unchanged, so it can be shared.
+  const address = (path) => {
+    if (location.pathname !== path)
+      history.replaceState(null, "", path + location.search);
+  };
   const update = (patch) => {
     set({ ...c, ...patch });
     report(null);
+    address("/");
+  };
+  const load = (example) => {
+    set({ ...c, ...fromExample(example, c.rows[0].shape) });
+    report(null);
+    setSource(example);
+    setLine(randomLine(example));
+    address("/t/" + example.slug);
   };
   const row = (i, patch) =>
     update({ rows: c.rows.map((r, j) => (i === j ? { ...r, ...patch } : r)) });
   const setAllShapes = (shape) =>
     update({ rows: c.rows.map((r) => ({ ...r, shape })) });
-  async function share(post) {
+  // `post` opens X with the link. `file` names a download to start once the chart is published.
+  async function share(post, file) {
     const tab = post ? openWaitingTab() : null;
     working(true);
     try {
@@ -504,8 +741,14 @@ function App() {
         unit: c.unit,
         sweep: c.sweep,
         has_results_link: !!c.link,
-        via: post ? "post_on_x" : "link",
+        via: post ? "post_on_x" : file ? "download" : "link",
       });
+      if (file) {
+        const a = document.createElement("a");
+        a.href = url + "/" + file;
+        a.download = file;
+        a.click();
+      }
       if (tab && !tab.closed) {
         tab.opener = null;
         tab.location.replace(postUrl(location.origin + url, c.title));
@@ -538,13 +781,9 @@ function App() {
   // Keep the preview up while a results URL is half typed.
   const drawn = validLink(c.link) ? c : { ...c, link: "" };
   const drawable = ok || valid(drawn);
-  const svg = drawable ? chartSvg(drawn, null, { compact }) : "";
+  const svg = drawable ? chartSvg(drawn, null, { compact, live: true }) : "";
   const preview = useRef(null);
-  useEffect(() => {
-    const node = preview.current?.querySelector("svg");
-    if (paused) node?.pauseAnimations();
-    else node?.unpauseAnimations();
-  }, [svg, paused]);
+
   const measure =
     c.unit === "Custom"
       ? "Measurement"
@@ -581,7 +820,10 @@ function App() {
         document.getElementById("tools"),
       )}
         <div className="grid items-start gap-10 min-[1100px]:grid-cols-[minmax(0,1.15fr)_minmax(24rem,0.85fr)] min-[1100px]:gap-12">
-          <div className="contents min-[1100px]:sticky min-[1100px]:inset-bs-6 min-[1100px]:-m-1 min-[1100px]:grid min-[1100px]:max-h-[calc(100dvh-3rem)] min-[1100px]:gap-4 min-[1100px]:overflow-y-auto min-[1100px]:p-1 [scrollbar-width:thin]">
+          <div
+            data-column
+            className="contents min-[1100px]:sticky min-[1100px]:inset-bs-6 min-[1100px]:grid min-[1100px]:gap-4"
+          >
             <figure className="order-1 overflow-clip rounded-xl border min-[1100px]:order-none">
               <Tweet
                 author={author}
@@ -601,21 +843,32 @@ function App() {
                 }
               >
                 {drawable ? (
-                  <div className="graphic">
+                  <Pan
+                    paused={paused}
+                    svg={svg}
+                    c={drawn}
+                    compact={compact}
+                    slider={(top) => (
+                      <input
+                        type="range"
+                        aria-label="Playback speed"
+                        aria-valuetext={shortNumber(10 ** c.scale) + " times"}
+                        step="0.001"
+                        min="-9"
+                        max="9"
+                        value={c.scale}
+                        disabled={busy}
+                        style={{
+                          ...sliderOverlay(drawn, compact),
+                          ...(top && { top }),
+                        }}
+                        onChange={(e) => update({ scale: +e.target.value })}
+                      />
+                    )}
+                  >
                     <Preview ref={preview} svg={svg} />
-                    <input
-                      type="range"
-                      aria-label="Playback speed"
-                      aria-valuetext={shortNumber(10 ** c.scale) + " times"}
-                      step="0.001"
-                      min="-9"
-                      max="9"
-                      value={c.scale}
-                      disabled={busy}
-                      style={sliderOverlay(drawn, compact)}
-                      onChange={(e) => update({ scale: +e.target.value })}
-                    />
-                  </div>
+                    <Balls c={drawn} compact={compact} paused={paused} />
+                  </Pan>
                 ) : (
                   <p className="mx-auto max-w-[44ch] px-6 py-16 text-center text-[15px] text-muted-foreground">
                     Enter a chart title, row names, and positive measurements to
@@ -682,25 +935,43 @@ function App() {
                       <Link />
                       Get the link
                     </Button>
-                    {ok && (
-                      <Button
-                        variant="outline"
-                        size="lg"
-                        className="flex-1"
-                        asChild
-                      >
-                        <a
-                          download="chart.svg"
-                          href={
-                            "data:image/svg+xml," +
-                            encodeURIComponent(chartSvg(c))
-                          }
-                        >
-                          <Download />
-                          Download SVG
-                        </a>
-                      </Button>
+                  </div>
+                  {/* The SVG is drawn here. The others are rendered by the Worker, so they publish the chart first. */}
+                  <div
+                    role="group"
+                    aria-label="Download"
+                    className={cn(
+                      groupClass,
+                      "mbs-2 flex h-11",
+                      (!ok || busy) && "pointer-events-none opacity-45",
                     )}
+                  >
+                    <span className={labelClass}>
+                      <Download />
+                      <span className="max-sm:sr-only">Download</span>
+                    </span>
+                    {formats.map((f) => (
+                      <a
+                        key={f.file}
+                        className={formatClass}
+                        aria-label={f.name}
+                        aria-disabled={!ok || busy}
+                        download={f.file}
+                        href="#"
+                        onClick={(e) => {
+                          // The SVG is drawn on the click, not on every render.
+                          if (f.file === "chart.svg") {
+                            if (ok) e.currentTarget.href = "data:image/svg+xml," + encodeURIComponent(chartSvg(c));
+                            else e.preventDefault();
+                            return;
+                          }
+                          e.preventDefault();
+                          if (ok && !busy) share(false, f.file);
+                        }}
+                      >
+                        {f.label}
+                      </a>
+                    ))}
                   </div>
                   {result && (
                     <p className="mbs-4 rounded-lg border border-destructive bg-background px-3 py-2 text-destructive">
@@ -729,26 +1000,7 @@ function App() {
                     {examples.map((example) => (
                       <DropdownMenuItem
                         key={example.title}
-                        onSelect={() => {
-                          update({
-                            title: example.title,
-                            unit: example.unit,
-                            scale: example.scale,
-                            rows: example.rows.map(([name, value]) => ({
-                              name,
-                              value,
-                              shape: c.rows[0].shape,
-                            })),
-                          });
-                          setSource(example);
-                          setLine(
-                            Math.floor(
-                              Math.random() *
-                                (authors[example.author] ?? authors.ben).lines
-                                  .length,
-                            ),
-                          );
-                        }}
+                        onSelect={() => load(example)}
                       >
                         {example.title}
                       </DropdownMenuItem>

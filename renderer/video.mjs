@@ -17,7 +17,11 @@ import {
   sliderY,
   spriteDefs,
   spriteSize,
+  streaks,
+  streakShape,
   sweepScale,
+  travelCenter,
+  travelLength,
   themes,
 } from "../src/chart.mjs";
 
@@ -48,11 +52,12 @@ function raster(svg, png = false, text = false) {
 }
 
 // Cache only nontransparent sprite pixels. All static text, tracks and dots are rasterized once.
-// dx shifts the drawing by a fraction of a pixel.
-function sprite(shape, color, size = spriteSize, dx = 0) {
-  const half = size / 2;
+// dx shifts the drawing by a fraction of a pixel. A sprite is `size` square unless `tall` is given.
+function sprite(shape, color, size = spriteSize, dx = 0, tall = size) {
+  const half = size / 2,
+    halfTall = tall / 2;
   const pixels = raster(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}">${spriteDefs}<g transform="translate(${half + dx} ${half})" fill="${color}">${shape}</g></svg>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${tall}">${spriteDefs}<g transform="translate(${half + dx} ${halfTall})" fill="${color}">${shape}</g></svg>`,
   );
   const points = [];
   for (let i = 0; i < pixels.length; i += 4)
@@ -60,12 +65,16 @@ function sprite(shape, color, size = spriteSize, dx = 0) {
       points.push({
         offset:
           4 *
-          ((Math.floor(i / (size * 4)) - half) * 764 + ((i / 4) % size) - half),
+          ((Math.floor(i / (size * 4)) - halfTall) * 764 +
+            ((i / 4) % size) -
+            half),
         rgba: pixels.subarray(i, i + 4),
       });
     }
   return points;
 }
+// The streak a too-fast row is drawn as: the full track, wider than a marker sprite.
+const streakWidth = travelLength + spriteSize;
 // A marker drawn at each quarter-pixel offset, so slow motion glides instead of stepping.
 const subpixels = 4;
 const sprites = (shape, color, size) =>
@@ -112,11 +121,22 @@ async function stage(chart) {
     sprites(markerShape(r), theme.colors[i % theme.colors.length]),
   );
   const knob = chart.sweep ? sprites(knobShape(theme), theme.text, 24) : null;
-  return { background, icons, knob, h: videoHeight(chart) };
+  // Drawn at a whole-pixel center, so one copy serves every frame.
+  const streak = chart.rows.map((r, i) => {
+    const one = sprite(
+      streakShape(travelLength),
+      theme.colors[i % theme.colors.length],
+      streakWidth,
+      0,
+      spriteSize,
+    );
+    return Array(subpixels).fill(one);
+  });
+  return { background, icons, knob, streak, h: videoHeight(chart) };
 }
 
 // Step the markers through one clip. Each frame gets the sprites to draw and where.
-function play(chart, { icons, knob }, fps, each) {
+function play(chart, { icons, knob, streak }, fps, each) {
   const count = fps * (chart.sweep ? 6 : 4);
   const phases = chart.rows.map(() => 0);
   for (let i = 0; i < count; i++) {
@@ -128,6 +148,14 @@ function play(chart, { icons, knob }, fps, each) {
     const marks = chart.rows.map((r, j) => {
       if (i)
         phases[j] = (phases[j] + ((delta / (2 * crossing(chart, r))) % 1)) % 1;
+      if (streaks(crossing(chart, r) / 10 ** scale, fps))
+        return [
+          streak[j],
+          Math.round(travelCenter),
+          rowCenter(chart, j),
+          streakWidth,
+          spriteSize,
+        ];
       return [icons[j], markerX(phases[j]), rowCenter(chart, j), spriteSize];
     });
     if (knob) marks.push([knob, sliderX(scale), sliderY(chart), 24]);
@@ -167,15 +195,16 @@ export async function renderGif(chart) {
   const { background, h } = set;
   const w = 764;
   const canvas = background.slice();
-  const box = ([, x, y, size]) => {
+  const box = ([, x, y, size, tall = size]) => {
     const half = size / 2,
+      halfTall = tall / 2,
       cx = Math.floor(Math.round(x * subpixels) / subpixels),
       cy = Math.round(y);
     return [
       Math.max(0, cx - half),
-      Math.max(0, cy - half),
+      Math.max(0, cy - halfTall),
       Math.min(w, cx + half + 1),
-      Math.min(h, cy + half + 1),
+      Math.min(h, cy + halfTall + 1),
     ];
   };
   const wipe = ([x0, y0, x1, y1]) => {

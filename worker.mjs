@@ -7,6 +7,7 @@ import {
   unitLabel,
   valid,
 } from "./src/chart.mjs";
+import { exampleAt } from "./src/examples.mjs";
 import { brandMark } from "./ui/lib/brand.mjs";
 import { buttonVariants } from "./ui/lib/variants.mjs";
 import {
@@ -110,12 +111,30 @@ const discovery = {
 };
 
 // The editor page is a static file. The Worker adds the parts every page shares.
-async function editor(request, env, origin) {
+// The editor, or at /t/<slug> the editor opened on that example, titled for sharing.
+async function editor(request, env, origin, example) {
   if (wantsMarkdown(request)) return markdown(home(origin));
   const asset = await env.ASSETS.fetch(new Request(origin + "/"));
   if (asset.status !== 200) return asset;
   const structured = `<script type="application/ld+json">${JSON.stringify(jsonLd(site)).replaceAll("<", "\\u003c")}</script>`;
-  const page = new HTMLRewriter()
+  let rewriter = new HTMLRewriter();
+  if (example) {
+    const url = site + "/t/" + example.slug;
+    const text = `${example.title}: a bouncing-ball comparison to edit and share. ${example.credit}.`;
+    const set = (selector, attribute, value) =>
+      (rewriter = rewriter.on(selector, {
+        element: (e) => e.setAttribute(attribute, value),
+      }));
+    rewriter = rewriter.on("title", {
+      element: (e) => e.setInnerContent(`${example.title} · Dicken Balls`),
+    });
+    set('link[rel="canonical"]', "href", url);
+    set('meta[property="og:url"]', "content", url);
+    set('meta[property="og:title"]', "content", example.title);
+    set('meta[name="description"]', "content", text);
+    set('meta[property="og:description"]', "content", text);
+  }
+  const page = rewriter
     .on('meta[name="is-agentic-site-type"]', {
       element: (e) => e.after(structured, { html: true }),
     })
@@ -205,6 +224,8 @@ export default {
 
     if (reading) {
       if (pathname === "/") return editor(request, env, origin);
+      const example = exampleAt(pathname);
+      if (example) return editor(request, env, origin, example);
       if (discovery[pathname]) return discovery[pathname](origin);
       if (pathname === "/developers")
         return Response.redirect(origin + "/docs", 308);
@@ -339,7 +360,7 @@ export default {
         `<a class="${buttonVariants()}" href="https://x.com/intent/post?url=${encodeURIComponent(base)}" target="_blank" rel="noopener noreferrer">${icon('<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/>')}Post on X</a>`,
       chart.link &&
         `<a data-results-link class="${ext ? outline : buttonVariants()}" href="${escape(chart.link)}" rel="noopener noreferrer">View benchmark results${icon('<path d="M7 7h10v10"/><path d="M7 17 17 7"/>')}</a>`,
-      `<div class="${groupClass} h-9" role="group" aria-label="Download"><span class="${labelClass}">${download}Download</span>${formats
+      `<div class="${groupClass} h-9" role="group" aria-label="Download"><span class="${labelClass}">${download}<span class="max-sm:sr-only">Download</span></span>${formats
         .filter((f) => ext || !/mp4|gif/.test(f.file))
         .map(
           (f) =>

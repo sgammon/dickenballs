@@ -14,6 +14,12 @@ The page is set in Liberation Mono, the typeface the charts and videos use, so t
 
 The live preview is drawn as a mock tweet, because a share link posted on X plays the video under the tweet text. The authors shown there are the `authors` object in `ui/app.jsx`, with avatars in `src/ben.jpg` and `src/jeff.jpg`. The tweet is a mock-up and carries a "Not real yet" tag. Loading the "Numbers every engineer should know" example switches the author to Jeff Dean with a random joke line, and loading another example switches back.
 
+Each example in `src/examples.mjs` has a lasting address, `/t/<slug>`, such as `/t/numbers-every-engineer-should-know`. The Worker serves the editor there with the example's title in the page and social tags, and lists every example in the sitemap. Loading an example puts its address in the location bar, and the first edit puts `/` back. People share these links, so never change a slug.
+
+The preview draws the chart as SVG and moves each ball as its own layer with the Web Animations API. The browser runs those transform animations on the compositor, so they keep the display's frame rate while the page redraws. Every ball animation lasts one second and its playback rate carries the row's speed, so dragging the speed slider changes the rate without moving the ball. A chart taller than the frame pans slowly down and back up while it plays. The title and the speed slider stay pinned at the top and bottom. Paused, the frame scrolls by hand. Beside the editor, the frame takes the height the rest of the column leaves free, and a column taller than the window sticks by its bottom edge.
+
+A ball that would cross its track in less than two frames seems to freeze or jump, so that row is drawn as a solid streak along its track instead. The preview, the SVG, the video and the GIF all follow that rule. Rows slower than the baseline say how many times slower they are, never a fraction such as 0.1×.
+
 The header, the heading and the footer of the home page are plain HTML in `src/index.html`, so they show before the editor's script runs. The Worker fills in the brand mark, the shared footer from `server/pages.mjs` and the JSON-LD block when it serves `/`.
 
 The styles follow the rules at good-css.com: logical properties, `oklch()` color tokens, hover styles only for pointers that hover, outline focus rings, a pressed state on every control, and motion only when the visitor has not asked for less. The tokens use `light-dark()`, which needs Chrome 123, Firefox 120 or Safari 17.5.
@@ -22,13 +28,13 @@ Every chart theme shares one layout in `src/chart.mjs`. A theme is a palette. Af
 
 ## Share a chart
 
-Use the slider in the graphic to adjust playback. Select **Include playback slider and sweep the speed in the video** for a six-second clip that visits slower and faster settings and returns to the chosen speed. The unchecked option produces a four-second clip at the chosen speed.
+Use the slider in the graphic to adjust playback. Select **Include playback slider and sweep the speed in the video** for a six-second clip that visits slower and faster settings and returns to the chosen speed. A crossing is easy to follow between a quarter of a second and three seconds, so the sweep slows down only as far as the fastest row needs and speeds up only as far as the slowest row needs. Changes of less than a quarter of a decade are skipped, so a chart whose rows are all easy to follow keeps one speed. The unchecked option produces a four-second clip at the chosen speed.
 
 **Post on X** opens a new tab during the click, sends the chart JSON to the Worker, and moves the tab to X's composer with the share link and the chart title filled in. If the browser blocks the tab, the link is shown with a **Post on X** button. **Get the link** does the same without opening X.
 
 The Worker gets the chart JSON. It rasterizes the static chart once with resvg, composites the moving markers, and encodes 60 frames per second as H.264 in an MP4 container using minih264 and minimp4 compiled to WebAssembly. A content-addressed R2 manifest references the completed MP4 and PNG. Repeated publication of the same inputs reuses both. Social crawlers fetch completed media. Previously published charts keep their original URLs.
 
-Under `/c/<chart hash>`, the HTML page includes social metadata. Append `/chart.svg`, `/card.png`, `/video.mp4`, `/chart.gif`, or `/player` for the corresponding export. The share page and the editor offer all four files in one download control, defined in `ui/lib/downloads.mjs`.
+Under `/c/<chart hash>`, the HTML page includes social metadata. Append `/chart.svg`, `/card.png`, `/video.mp4`, `/chart.gif`, or `/player` for the corresponding export. The share page and the editor offer all four files in one download control, defined in `ui/lib/downloads.mjs`. Before a chart is shared, the editor draws the SVG itself, and the MP4, GIF and PNG buttons publish the chart first, then download the file.
 
 The GIF is rendered the first time it is requested and then kept in R2. `renderer/gif.mjs` writes it at 25 frames per second with one palette of up to 255 colors, and after the first frame each frame holds only the pixels that changed. A three-row chart is about 0.3 MB and the tallest chart about 2.6 MB.
 
