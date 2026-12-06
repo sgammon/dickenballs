@@ -1,6 +1,7 @@
 name = "dicken-balls"
 routes = [{ pattern = "dickenballs.xyz", custom_domain = true }]
 main = "worker.mjs"
+account_id = "8d4252856750d8486c1740c063bc5a40"
 compatibility_date = "2025-04-01"
 
 [assets]

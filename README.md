@@ -73,6 +73,8 @@ The checks used while building this: `npx lighthouse` on `/`, `/docs` and a shar
 
 Authenticate Wrangler to the intended Cloudflare account, create the R2 bucket once with `wrangler r2 bucket create dicken-balls-charts`, and publish with `wrangler deploy`. The public HTTPS deployment is the origin for share and media links.
 
+GitHub Actions does this on its own. `.github/workflows/ci.yml` builds every pull request with `wrangler deploy --dry-run`, which runs the same `elide run site` build and bundles the Worker. Every push to `main` is deployed and then checked with a request to `/`, an example page and `/llms.txt`. The workflow pins Elide, Bun and Wrangler, so raise those versions there when you raise them locally. Deploying needs the repository secret `CLOUDFLARE_API_TOKEN`: a Cloudflare API token made from the "Edit Cloudflare Workers" template, limited to the Elide account and the `dickenballs.xyz` zone. The account ID is in `wrangler.toml`.
+
 Budget new video renders for Workers Standard. Free allows 10 ms of CPU per invocation. Standard includes 30 million CPU ms per month with a $5 account minimum. Production CPU time and R2 usage determine actual costs. [Cloudflare Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/)
 
 The production site is https://dickenballs.xyz. Benchmark notes and an optional results URL are included in the shared graphic. Videos carry the site watermark. The results URL also appears as a button on the benchmark page.
