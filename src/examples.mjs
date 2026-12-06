@@ -54,6 +54,22 @@ export const examples = [
       ["CA to Netherlands to CA", 150000000],
     ],
   },
+  {
+    slug: "grace-hopper-nanoseconds",
+    title: "Grace Hopper's nanoseconds",
+    unit: "ns",
+    // As slow as the slider goes: a nanosecond takes a second, a picosecond is still a blur.
+    scale: -9,
+    source:
+      "https://www.si.edu/object/nanoseconds-associated-grace-hopper:nmah_692464",
+    credit:
+      "Grace Hopper's wire lengths and grains of pepper, held by the Smithsonian",
+    rows: [
+      ["1 ps: a grain of pepper", 0.001],
+      ["1 ns: 11.8 in of wire", 1],
+      ["1 µs: 984 ft of wire", 1000],
+    ],
+  },
 ];
 
 export const exampleAt = (path) =>

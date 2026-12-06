@@ -14,13 +14,17 @@ The page is set in Liberation Mono, the typeface the charts and videos use, so t
 
 The live preview is drawn as a mock tweet, because a share link posted on X plays the video under the tweet text. The authors shown there are the `authors` object in `ui/app.jsx`, with avatars in `src/ben.jpg` and `src/jeff.jpg`. The tweet is a mock-up and carries a "Not real yet" tag. Loading the "Numbers every engineer should know" example switches the author to Jeff Dean with a random joke line, and loading another example switches back.
 
-Each example in `src/examples.mjs` has a lasting address, `/t/<slug>`, such as `/t/numbers-every-engineer-should-know`. The Worker serves the editor there with the example's title in the page and social tags, and lists every example in the sitemap. Loading an example puts its address in the location bar, and the first edit puts `/` back. People share these links, so never change a slug.
+Each example in `src/examples.mjs` has a lasting address, `/t/<slug>`, such as `/t/numbers-every-engineer-should-know`. The Worker serves the editor there with the example's title in the page and social tags, and lists every example in the sitemap. Loading an example puts its address in the location bar, and the first edit puts `/` back. People share these links, so never change a slug. "Grace Hopper's nanoseconds" sets the picosecond, nanosecond and microsecond she handed out as pepper and wire against each other.
+
+At `/` the editor keeps its contents in `localStorage` and puts them back after a refresh. **Reset** returns to the starting chart. Opening a `/t/<slug>` link always starts from that example.
 
 The preview draws the chart as SVG and moves each ball as its own layer with the Web Animations API. The browser runs those transform animations on the compositor, so they keep the display's frame rate while the page redraws. Every ball animation lasts one second and its playback rate carries the row's speed, so dragging the speed slider changes the rate without moving the ball. A chart taller than the frame pans slowly down and back up while it plays. The title and the speed slider stay pinned at the top and bottom. Paused, the frame scrolls by hand. Beside the editor, the frame takes the height the rest of the column leaves free, and a column taller than the window sticks by its bottom edge.
 
 A ball that would cross its track in less than two frames seems to freeze or jump, so that row is drawn as a solid streak along its track instead. The preview, the SVG, the video and the GIF all follow that rule. Rows slower than the baseline say how many times slower they are, never a fraction such as 0.1×.
 
 The social preview image, `src/og.png`, is made by `tools/og/og.mjs` from the real chart drawing and the tweet mock-up. It is deliberately loud and retro, and it marks the tweet as a mock-up twice. The script needs Comic Sans, Impact, Times New Roman and Segoe UI from a Windows fonts folder, and `tools/og/opt.py` saves the result as an RGB PNG.
+
+Every header ends with a link to the source on GitHub, `githubLink` in `server/pages.mjs`. The shared footer ends, far below everything else, with a "made with ❤️ by elide.dev" line.
 
 The header, the heading and the footer of the home page are plain HTML in `src/index.html`, so they show before the editor's script runs. The Worker fills in the brand mark, the shared footer from `server/pages.mjs` and the JSON-LD block when it serves `/`.
 

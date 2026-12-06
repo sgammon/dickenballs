@@ -7,6 +7,7 @@ import {
   ChartNoAxesColumn,
   Check,
   ChevronDown,
+  RotateCcw,
   Copy,
   Download,
   Heart,
@@ -682,22 +683,50 @@ const randomLine = (example) =>
   Math.floor(
     Math.random() * (authors[example.author] ?? authors.ben).lines.length,
   );
-// Opened at /t/<slug>, the editor starts from that example.
+// Opened at /t/<slug>, the editor starts from that example. Opened at /, it starts from
+// what was in it last time, so a refresh keeps the work.
 const opened = exampleAt(location.pathname);
+const saved = "dicken-balls:editor";
+const kept = (() => {
+  if (opened) return null;
+  try {
+    const k = JSON.parse(localStorage.getItem(saved));
+    return themes[k?.c?.theme] && Array.isArray(k.c.rows) && k.c.rows.length
+      ? k
+      : null;
+  } catch {
+    return null;
+  }
+})();
+const keptSource = examples.find((e) => e.slug === kept?.slug) ?? null;
 
 function App() {
   const [c, set] = useState(() =>
-      opened ? { ...seed, ...fromExample(opened, seed.rows[0].shape) } : seed,
+      opened
+        ? { ...seed, ...fromExample(opened, seed.rows[0].shape) }
+        : (kept?.c ?? seed),
     ),
     [paused, pause] = useState(
       () => matchMedia("(prefers-reduced-motion: reduce)").matches,
     ),
     [busy, working] = useState(false),
     [result, report] = useState(null);
-  const [individualShapes, setIndividualShapes] = useState(false);
-  const [source, setSource] = useState(opened ?? null);
+  const [individualShapes, setIndividualShapes] = useState(
+    !!kept?.individualShapes,
+  );
+  const [source, setSource] = useState(opened ?? keptSource);
   // A line is picked when an example is loaded and kept until the next one.
-  const [line, setLine] = useState(() => (opened ? randomLine(opened) : 0));
+  const [line, setLine] = useState(() =>
+    opened ? randomLine(opened) : (kept?.line ?? 0),
+  );
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        saved,
+        JSON.stringify({ c, slug: source?.slug, line, individualShapes }),
+      );
+    } catch {}
+  }, [c, source, line, individualShapes]);
   const author = authors[source?.author] ?? authors.ben;
   const theme = themes[c.theme];
   const { colors } = theme;
@@ -718,6 +747,15 @@ function App() {
     setSource(example);
     setLine(randomLine(example));
     address("/t/" + example.slug);
+  };
+  // Back to the starting chart, and nothing kept.
+  const reset = () => {
+    set(seed);
+    report(null);
+    setSource(null);
+    setLine(0);
+    setIndividualShapes(false);
+    address("/");
   };
   const row = (i, patch) =>
     update({ rows: c.rows.map((r, j) => (i === j ? { ...r, ...patch } : r)) });
@@ -890,8 +928,10 @@ function App() {
                   </h2>
                   <p className="mbs-3 max-w-[60ch] text-muted-foreground">
                     <strong className="text-foreground">Post on X</strong>{" "}
-                    renders your chart as a {c.sweep ? "ten" : "four"}-second
-                    video, then opens a new post with the link already in it. X
+                    renders your chart as a video,{" "}
+                    {c.sweep
+                      ? "ten seconds long with the speed sweep,"
+                      : "four seconds long, or ten with the speed sweep,"} then opens a new post with the link already in it. X
                     plays the video under your text, like the preview above.
                   </p>
                   <div className="mbs-4 flex items-start gap-3">
@@ -989,6 +1029,11 @@ function App() {
             <Section
               title="Chart"
               action={
+                <div className="flex items-center gap-2">
+                <Button variant="ghost" size="sm" onClick={reset}>
+                  <RotateCcw />
+                  Reset
+                </Button>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button variant="outline" size="sm">
@@ -1007,6 +1052,7 @@ function App() {
                     ))}
                   </DropdownMenuContent>
                 </DropdownMenu>
+                </div>
               }
             >
               <div className="grid gap-5">

@@ -45,6 +45,7 @@ import { mcp } from "./server/mcp.mjs";
 import {
   document,
   footer,
+  githubLink,
   html,
   markdown,
   notFound,
@@ -140,6 +141,9 @@ async function editor(request, env, origin, example) {
     })
     .on("span[data-brand]", {
       element: (e) => e.setInnerContent(brandMark, { html: true }),
+    })
+    .on("span[data-github]", {
+      element: (e) => e.replace(githubLink, { html: true }),
     })
     .on("footer[data-shared]", {
       element: (e) => e.replace(footer, { html: true }),
