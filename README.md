@@ -4,7 +4,7 @@ A React chart editor for bouncing-ball latency comparisons inspired by Ben J. Di
 
 ## Run locally
 
-With Elide 1.6.4, Bun, and Wrangler 4 on PATH, run `wrangler dev --local`. Wrangler invokes `elide run site`, which installs the npm packages through Elide, builds the static site from `src/`, bundles the editor in `ui/` with Bun, and compiles `ui/styles.css` with the Tailwind CLI. Local Wrangler emulates the R2 bucket. To build without starting a server, run `elide run site`. Wrangler rebuilds when a file under `src`, `ui`, `client`, `renderer`, or `server` changes. Locally the Worker sees `http://dickenballs.xyz` as its own address, so links in API answers and docs point there and not at localhost.
+With Elide 1.7.0-rc.1, Node.js 22, and Wrangler 4 on PATH, run `wrangler dev --local`. Wrangler invokes `elide run site`, which installs the npm packages through Elide, builds the static site from `src/`, bundles the editor and analytics with `elide bundle`, and runs the Tailwind CLI with Node.js to compile `ui/styles.css`. Local Wrangler emulates the R2 bucket. To build without starting a server, run `elide run site`. Wrangler rebuilds when a file under `src`, `ui`, `client`, `renderer`, or `server` changes. Locally the Worker sees `http://dickenballs.xyz` as its own address, so links in API answers and docs point there and not at localhost.
 
 ## Design
 
@@ -81,7 +81,7 @@ The checks used while building this: `npx lighthouse` on `/`, `/docs` and a shar
 
 Authenticate Wrangler to the intended Cloudflare account, create the R2 bucket once with `wrangler r2 bucket create dicken-balls-charts`, and publish with `wrangler deploy`. The public HTTPS deployment is the origin for share and media links.
 
-GitHub Actions does this on its own. `.github/workflows/ci.yml` builds every pull request with `wrangler deploy --dry-run`, which runs the same `elide run site` build and bundles the Worker. Every push to `main` is deployed and then checked with a request to `/`, an example page and `/llms.txt`. The workflow pins Elide, Bun and Wrangler, so raise those versions there when you raise them locally. Deploying needs the repository secret `CLOUDFLARE_API_TOKEN`: a Cloudflare API token made from the "Edit Cloudflare Workers" template, limited to the Elide account and the `dickenballs.xyz` zone. The account ID is in `wrangler.toml`.
+GitHub Actions does this on its own. `.github/workflows/ci.yml` builds every pull request with `wrangler deploy --dry-run`, which runs the same `elide run site` build and bundles the Worker. Every push to `main` is deployed and then checked with a request to `/`, an example page and `/llms.txt`. The workflow pins Elide, Node.js and Wrangler, so raise those versions there when you raise them locally. Deploying needs the repository secret `CLOUDFLARE_API_TOKEN`: a Cloudflare API token made from the "Edit Cloudflare Workers" template, limited to the Elide account and the `dickenballs.xyz` zone. The account ID is in `wrangler.toml`.
 
 Budget new video renders for Workers Standard. Free allows 10 ms of CPU per invocation. Standard includes 30 million CPU ms per month with a $5 account minimum. Production CPU time and R2 usage determine actual costs. [Cloudflare Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/)
 
